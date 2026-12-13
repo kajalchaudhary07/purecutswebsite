@@ -11,6 +11,7 @@ import {
   fetchProductBySlug as fetchFirebaseProductBySlug,
 } from "./firebaseProducts";
 import { isFirebaseConfigured } from "./firebase";
+import { getAdminDb, isFirebaseAdminConfigured } from "./firebaseAdmin";
 
 export async function ensureDbInitialized() {
   return;
@@ -170,21 +171,48 @@ export async function getProductBySlug(slug: string): Promise<{
         .filter((p) => p.slug !== slug && p.id !== fbProd.id)
         .slice(0, 4);
 
+      let liveReviews: Review[] = [];
+      if (isFirebaseAdminConfigured) {
+        try {
+          const revSnap = await getAdminDb()
+            .collection("web_reviews")
+            .where("productId", "==", String(fbProd.id))
+            .limit(50)
+            .get();
+          liveReviews = revSnap.docs
+            .map((doc) => {
+              const d = doc.data() as Record<string, unknown>;
+              return {
+                id: doc.id,
+                productId: fbProd.id,
+                userName: String(d.userName ?? "Customer"),
+                rating: Math.min(5, Math.max(1, Number(d.rating ?? 5))),
+                title: d.title ? String(d.title) : null,
+                comment: String(d.comment ?? ""),
+                status: String(d.status ?? "approved"),
+                verifiedPurchase: Boolean(d.verifiedPurchase),
+                createdAt: d.createdAt
+                  ? new Date(String(d.createdAt))
+                  : new Date(),
+              };
+            })
+            .filter((r) => r.status === "approved")
+            .sort(
+              (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+            )
+            .map(({ status: _ignored, ...rest }) => {
+              void _ignored;
+              return rest;
+            });
+        } catch (revErr) {
+          console.warn("Firebase web_reviews lookup error:", revErr);
+        }
+      }
+
       return {
         product: fbProd,
         relatedProducts: related,
-        reviews: [
-          {
-            id: 1,
-            productId: fbProd.id,
-            userName: "Ananya Deshmukh (Stylist, Pune)",
-            rating: 5,
-            title: "Outstanding salon quality & original product",
-            comment: "We have been buying supplies from PureCuts. 100% genuine product and very prompt delivery in Pune.",
-            verifiedPurchase: true,
-            createdAt: new Date(),
-          },
-        ],
+        reviews: liveReviews,
       };
     }
   } catch (e) {

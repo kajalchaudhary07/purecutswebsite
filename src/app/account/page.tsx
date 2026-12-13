@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useStore } from "@/context/StoreContext";
 import { useAuth } from "@/context/AuthContext";
+import { validateGstinMath } from "@/lib/businessVerification";
 import {
   User,
   Package,
@@ -19,57 +20,99 @@ import {
   Sparkles,
 } from "lucide-react";
 
-const isValidGSTIN = (gstin: string) => {
-  if (!gstin.trim()) return true; // Optional field
-  return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(
-    gstin.trim().toUpperCase()
-  );
-};
-
 export default function AccountPage() {
   const { pincode: storePincode, deliveryCity, setPincode, showToast } = useStore();
   const { profile: authProfile, saveSalonProfile } = useAuth();
 
   const [isSaving, setIsSaving] = useState(false);
   const [isLookingUpPin, setIsLookingUpPin] = useState(false);
+  const [gstVerifyMsg, setGstVerifyMsg] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
 
-  // Form State initialized from authProfile or localStorage or fallback
+  const handleVerifyAccountGst = async () => {
+    const clean = (profile.gstin || "").trim().toUpperCase();
+    if (!clean) {
+      setGstVerifyMsg({ ok: false, text: "Enter a 15-character GSTIN first." });
+      return;
+    }
+    try {
+      const res = await fetch("/api/verify-business", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          gstNumber: clean,
+          salonName: profile.salonName,
+          phone: profile.phone,
+          source: "account",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setGstVerifyMsg({
+          ok: false,
+          text: data.error || "Invalid GSTIN checksum or format.",
+        });
+        return;
+      }
+      setGstVerifyMsg({
+        ok: true,
+        text: data.message || "GSTIN verified mathematically.",
+      });
+    } catch {
+      setGstVerifyMsg({ ok: false, text: "Verification request failed." });
+    }
+  };
+
+  // Form State initialized from empty profile (never fake demo data)
   const [profile, setProfile] = useState({
-    name: "Pooja Sharma",
-    phone: "9579177826",
-    email: "pooja.stylist@purecuts.in",
-    salonName: "Aura Unisex Hair Studio & Academy",
-    gstin: "27AAACP1234F1Z9",
-    address: "EUREKA Building, Domkhel Road, Wagholi",
+    name: "",
+    phone: "",
+    email: "",
+    salonName: "",
+    gstin: "",
+    address: "",
     city: "Pune",
     state: "Maharashtra",
-    pincode: storePincode || "411038",
+    pincode: storePincode || "",
   });
+  const [hasSession, setHasSession] = useState(true);
 
-  // Sync profile when authProfile loads (e.g. from Google login)
+  // Sync profile when authProfile or cached localStorage loads
   useEffect(() => {
-    let localUser: any = null;
-    try {
-      const raw = localStorage.getItem("purecuts_user") || localStorage.getItem("purecuts_auth_profile");
-      if (raw) localUser = JSON.parse(raw);
-    } catch {}
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      let localUser: any = null;
+      try {
+        const raw = localStorage.getItem("purecuts_user") || localStorage.getItem("purecuts_auth_profile");
+        if (raw) localUser = JSON.parse(raw);
+      } catch {}
 
-    const source = authProfile || localUser;
-    if (source) {
-      const details = source.salonDetails || {};
-      setProfile((prev) => ({
-        ...prev,
-        name: source.name || prev.name,
-        phone: source.phone || prev.phone,
-        email: source.email || prev.email,
-        salonName: details.salonName || source.salonName || prev.salonName,
-        gstin: details.gstin || source.gstin || prev.gstin,
-        address: details.address || source.address || prev.address,
-        city: details.city || source.city || prev.city || "Pune",
-        state: details.state || source.state || prev.state || "Maharashtra",
-        pincode: details.pincode || source.pincode || storePincode || prev.pincode || "411001",
-      }));
-    }
+      const source = authProfile || localUser;
+      if (source) {
+        setHasSession(true);
+        const details = source.salonDetails || {};
+        setProfile({
+          name: source.name || "",
+          phone: source.phone || "",
+          email: source.email || "",
+          salonName: details.salonName || source.salonName || "",
+          gstin: details.gstin || source.gstNumber || source.gstin || "",
+          address: details.address || source.address || source.addressLine || "",
+          city: details.city || source.city || "Pune",
+          state: details.state || source.state || "Maharashtra",
+          pincode: details.pincode || source.pincode || storePincode || "",
+        });
+      } else {
+        setHasSession(false);
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [authProfile, storePincode]);
 
   // Handle Pincode Auto-lookup when user types 6 digits
@@ -127,9 +170,12 @@ export default function AccountPage() {
       return;
     }
 
-    if (gstin && !isValidGSTIN(gstin)) {
-      showToast?.("Please enter a valid 15-character GSTIN.");
-      return;
+    if (gstin) {
+      const gstCheck = validateGstinMath(gstin);
+      if (!gstCheck.valid) {
+        showToast?.(gstCheck.error || "Please enter a valid 15-character GSTIN.");
+        return;
+      }
     }
 
     if (!pincodeValue || pincodeValue.length !== 6) {
@@ -221,8 +267,39 @@ export default function AccountPage() {
     }
   };
 
-  const displayName = profile.name || authProfile?.name || "Customer";
+  const displayName = profile.name || authProfile?.name || "PureCuts User";
   const avatarLetter = (displayName[0] || "P").toUpperCase();
+  const isSalonAccount = authProfile?.accountType === "salon_owner";
+
+  if (!hasSession) {
+    return (
+      <main className="min-h-[70vh] bg-slate-100/60 py-14 px-4 flex items-center justify-center">
+        <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-slate-200 shadow-sm text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-purple-100 text-[#795BCB] flex items-center justify-center mx-auto">
+            <User className="w-7 h-7" />
+          </div>
+          <h1 className="text-xl font-black text-slate-900">Sign in to your account</h1>
+          <p className="text-xs text-slate-500">
+            Please sign in with your mobile number to view and manage your PureCuts profile, orders, and salon details.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+            <Link
+              href="/login"
+              className="flex-1 py-3 px-4 bg-[#795BCB] hover:bg-[#6246B0] text-white font-bold text-xs rounded-xl transition"
+            >
+              Sign In
+            </Link>
+            <Link
+              href="/register"
+              className="flex-1 py-3 px-4 border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-xs rounded-xl transition"
+            >
+              Create Account
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-slate-100/60 py-8 px-4 sm:px-6">
@@ -248,7 +325,7 @@ export default function AccountPage() {
                   {displayName}
                 </h2>
                 <span className="text-[11px] text-white bg-[#9A37D8] font-bold px-2 py-0.5 rounded-full inline-block mt-0.5">
-                  Verified Salon Member
+                  {isSalonAccount ? "Verified Salon Member" : "Customer Account"}
                 </span>
               </div>
             </div>
@@ -433,18 +510,44 @@ export default function AccountPage() {
               {/* Row 5: GSTIN (Optional) */}
               <div>
                 <label className="block font-bold text-slate-700 mb-1">
-                  GSTIN <span className="text-slate-400 font-normal">(Optional, for 18% business tax input credit)</span>
+                  GSTIN <span className="text-slate-400 font-normal">(Optional, verified via GSTIN checksum)</span>
                 </label>
-                <input
-                  type="text"
-                  maxLength={15}
-                  value={profile.gstin}
-                  onChange={(e) =>
-                    setProfile({ ...profile, gstin: e.target.value.toUpperCase() })
-                  }
-                  placeholder="27AAAAA0000A1Z5"
-                  className="w-full sm:w-1/2 px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold uppercase focus:outline-none focus:ring-2 focus:ring-[#795BCB]/25 focus:border-[#795BCB] transition"
-                />
+                <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                  <input
+                    type="text"
+                    maxLength={15}
+                    value={profile.gstin}
+                    onChange={(e) => {
+                      setGstVerifyMsg(null);
+                      setProfile({
+                        ...profile,
+                        gstin: e.target.value
+                          .replace(/[^a-zA-Z0-9]/g, "")
+                          .toUpperCase()
+                          .slice(0, 15),
+                      });
+                    }}
+                    placeholder="e.g. 27AAACP1234F1Z2"
+                    className="w-full sm:w-1/2 px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold uppercase focus:outline-none focus:ring-2 focus:ring-[#795BCB]/25 focus:border-[#795BCB] transition"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleVerifyAccountGst()}
+                    className="px-4 py-2.5 bg-[#795BCB] hover:bg-[#6246B0] text-white font-bold rounded-xl text-xs transition shrink-0 cursor-pointer"
+                  >
+                    Verify GSTIN
+                  </button>
+                </div>
+                {gstVerifyMsg && (
+                  <p
+                    className={`mt-1.5 text-[11px] font-semibold ${
+                      gstVerifyMsg.ok ? "text-emerald-700" : "text-rose-600"
+                    }`}
+                  >
+                    {gstVerifyMsg.ok ? "✓ " : "✕ "}
+                    {gstVerifyMsg.text}
+                  </p>
+                )}
               </div>
 
               {/* Submit Button */}

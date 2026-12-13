@@ -340,16 +340,23 @@ export function StoreProvider({
   ) => {
     setCart((prev) => {
       const existingIndex = prev.findIndex((item) => {
+        const sameProduct = String(item.productId) === String(product.id);
+        if (!sameProduct) return false;
         if (selectedVariant?.id) {
-          return item.productId === product.id && item.selectedVariant?.id === selectedVariant.id;
+          return item.selectedVariant?.id === selectedVariant.id;
         }
-        return item.productId === product.id && !item.selectedVariant?.id;
+        return (
+          !item.selectedVariant?.id &&
+          (volumeSize ? item.volumeSize === volumeSize : !item.volumeSize)
+        );
       });
 
       if (existingIndex > -1) {
-        const updated = [...prev];
-        updated[existingIndex].quantity += quantity;
-        return updated;
+        return prev.map((item, idx) =>
+          idx === existingIndex
+            ? { ...item, quantity: item.quantity + quantity }
+            : item
+        );
       }
 
       const effectivePrice = selectedVariant?.price ?? product.price;

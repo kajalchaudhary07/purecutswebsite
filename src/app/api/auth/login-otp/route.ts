@@ -1,71 +1,93 @@
 import { NextRequest, NextResponse } from "next/server";
-import pincodes from "@/data/pincodes.json";
+
+import {
+  AdminNotConfiguredError,
+  isFirebaseAdminConfigured,
+} from "@/lib/firebaseAdmin";
+import {
+  getOrCreateUserFromToken,
+  verifyFirebaseIdToken,
+} from "@/lib/firebaseUsers";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   try {
-    let mobile = "";
-    let otp = "";
-    let pincode = "";
+    if (!isFirebaseAdminConfigured) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Login is temporarily unavailable because Firebase Admin credentials are missing on the server.",
+        },
+        { status: 503 },
+      );
+    }
 
+    let body: Record<string, unknown> = {};
     try {
-      const body = await request.json();
-      mobile = body?.mobile || "";
-      otp = body?.otp || "";
-      pincode = body?.pincode || "";
+      body = await request.json();
     } catch {
-      const raw = await request.text().catch(() => "");
-      const mMatch = raw.match(/mobile["':\s]+(\d{10})/);
-      const oMatch = raw.match(/otp["':\s]+(\d{6})/);
-      const pMatch = raw.match(/pincode["':\s]+(\d{6})/);
-      if (mMatch) mobile = mMatch[1];
-      if (oMatch) otp = oMatch[1];
-      if (pMatch) pincode = pMatch[1];
+      body = {};
     }
 
-    const cleanMobile = String(mobile || "").replace(/\D/g, "");
-    if (cleanMobile.length !== 10) {
+    const idToken =
+      typeof body.idToken === "string" ? body.idToken.trim() : "";
+    const pincode = String(body.pincode ?? "")
+      .replace(/\D/g, "")
+      .slice(0, 6);
+
+    if (!idToken) {
       return NextResponse.json(
-        { success: false, error: "Please enter a valid 10-digit mobile number." },
-        { status: 400 }
+        {
+          success: false,
+          error:
+            "Please verify the SMS OTP before signing in.",
+        },
+        { status: 401 },
       );
     }
 
-    if (!otp || String(otp).trim().length !== 6) {
+    let decoded;
+    try {
+      decoded = await verifyFirebaseIdToken(idToken);
+    } catch {
       return NextResponse.json(
-        { success: false, error: "Please enter a valid 6-digit OTP." },
-        { status: 400 }
+        {
+          success: false,
+          error: "Your OTP session has expired. Please request a new OTP.",
+        },
+        { status: 401 },
       );
     }
 
-    const cleanPin = String(pincode || "").replace(/\D/g, "").slice(0, 6);
-    const pinEntry = pincodes[cleanPin as keyof typeof pincodes];
-    const isPune =
-      pinEntry?.district?.toUpperCase() === "PUNE" &&
-      pinEntry?.state?.toUpperCase() === "MAHARASHTRA";
-
-    const region: "pune" | "outside-pune" = isPune ? "pune" : "outside-pune";
-
-    const user = {
-      id: `user_${cleanMobile}`,
-      phone: cleanMobile,
-      name: "Valued Customer",
-      accountType: "local_customer",
-      pincode: cleanPin,
-      region,
-      city: pinEntry?.district || (isPune ? "Pune" : ""),
-      state: pinEntry?.state || "Maharashtra",
-      signedInAt: new Date().toISOString(),
-    };
+    const user = await getOrCreateUserFromToken(decoded, { pincode });
 
     return NextResponse.json({
       success: true,
       message: "Login successful",
       user,
     });
-  } catch (err: any) {
+  } catch (error) {
+    if (error instanceof AdminNotConfiguredError) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: 503 },
+      );
+    }
+
+    console.error("OTP login error:", error);
+
     return NextResponse.json(
-      { success: false, error: err?.message || "Failed to process login." },
-      { status: 500 }
+      {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Unable to complete login. Please try again.",
+      },
+      { status: 500 },
     );
   }
 }

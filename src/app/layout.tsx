@@ -1,4 +1,3 @@
-
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Inter } from "next/font/google";
@@ -8,12 +7,7 @@ import "leaflet/dist/leaflet.css";
 
 import { StoreProvider } from "@/context/StoreContext";
 import { AuthProvider } from "@/context/AuthContext";
-import { Header } from "@/components/Header";
-import { Footer } from "@/components/Footer";
-import { CartDrawer } from "@/components/CartDrawer";
-import { QuickViewModal } from "@/components/QuickViewModal";
-import { B2BModal } from "@/components/B2BModal";
-import { Toast } from "@/components/Toast";
+import { StorefrontShell } from "@/components/StorefrontShell";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -41,20 +35,7 @@ export default function RootLayout({
       >
         <AuthProvider>
           <StoreProvider>
-            <Header />
-
-            <div
-              className="flex-1"
-              style={{ paddingTop: "var(--header-height, 0px)" }}
-            >
-              {children}
-            </div>
-
-            <Footer />
-            <CartDrawer />
-            <QuickViewModal />
-            <B2BModal />
-            <Toast />
+            <StorefrontShell>{children}</StorefrontShell>
           </StoreProvider>
         </AuthProvider>
       </body>

@@ -1,8 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
 
-import { db } from "@/db";
-import { users } from "@/db/schema";
+import {
+  AdminNotConfiguredError,
+  isFirebaseAdminConfigured,
+} from "@/lib/firebaseAdmin";
+import {
+  AccountExistsError,
+  saveUserFromToken,
+  verifyFirebaseIdToken,
+} from "@/lib/firebaseUsers";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 function normalize(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
@@ -14,122 +23,80 @@ export async function GET() {
     message: "PureCuts registration API is working.",
   });
 }
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
 
-    // -----------------------------
-    // BASIC DETAILS
-    // -----------------------------
-
     const name = normalize(body.name);
     const email = normalize(body.email).toLowerCase();
-    const phone = normalize(body.phone);
-
-    // -----------------------------
-    // ACCOUNT TYPE
-    // -----------------------------
+    const phone = normalize(body.phone).replace(/\D/g, "");
 
     const accountType =
-      body.accountType === "salon_owner"
-        ? "salon_owner"
-        : "local_customer";
-
-    // -----------------------------
-    // ADDRESS DETAILS
-    // -----------------------------
+      body.accountType === "salon_owner" ? "salon_owner" : "local_customer";
 
     const address = normalize(body.address);
     const city = normalize(body.city);
     const state = normalize(body.state);
-    const pincode = normalize(body.pincode);
-
-    // -----------------------------
-    // SALON OWNER DETAILS
-    // -----------------------------
+    const pincode = normalize(body.pincode).replace(/\D/g, "").slice(0, 6);
 
     const salonName = normalize(body.salonName);
     const gstNumber = normalize(body.gstNumber).toUpperCase();
     const udyamNumber = normalize(body.udyamNumber).toUpperCase();
 
-    // -----------------------------
-    // BASIC VALIDATION
-    // -----------------------------
+    const idToken = normalize(body.idToken);
 
     if (!name) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Please enter your full name.",
-        },
-        { status: 400 }
+        { success: false, error: "Please enter your full name." },
+        { status: 400 },
       );
     }
 
-    // FIXED EMAIL REGEX
     if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Please enter a valid email address.",
-        },
-        { status: 400 }
+        { success: false, error: "Please enter a valid email address." },
+        { status: 400 },
       );
     }
 
-    if (!/^\d{10}$/.test(phone.replace(/\D/g, ""))) {
+    if (!/^\d{10}$/.test(phone)) {
       return NextResponse.json(
         {
           success: false,
           error: "Please enter a valid 10-digit phone number.",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     if (!address) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Please enter your address.",
-        },
-        { status: 400 }
+        { success: false, error: "Please enter your address." },
+        { status: 400 },
       );
     }
 
     if (!city) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Please enter your city.",
-        },
-        { status: 400 }
+        { success: false, error: "Please enter your city." },
+        { status: 400 },
       );
     }
 
     if (!state) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Please enter your state.",
-        },
-        { status: 400 }
+        { success: false, error: "Please enter your state." },
+        { status: 400 },
       );
     }
 
-    if (!/^\d{6}$/.test(pincode)) {
+    if (pincode.length !== 6) {
       return NextResponse.json(
-        {
-          success: false,
-          error: "Please enter a valid six-digit pincode.",
-        },
-        { status: 400 }
+        { success: false, error: "Please enter a valid six-digit pincode." },
+        { status: 400 },
       );
     }
-
-    // -----------------------------
-    // SALON OWNER VALIDATION
-    // -----------------------------
 
     if (accountType === "salon_owner" && !salonName) {
       return NextResponse.json(
@@ -137,86 +104,58 @@ export async function POST(request: NextRequest) {
           success: false,
           error: "Please enter your salon or business name.",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
-    // -----------------------------
-    // CHECK EXISTING ACCOUNT
-    // -----------------------------
-
-    const existingUser = await db
-      .select({
-        id: users.id,
-      })
-      .from(users)
-      .where(eq(users.email, email))
-      .limit(1);
-
-    if (existingUser.length > 0) {
+    if (!isFirebaseAdminConfigured) {
       return NextResponse.json(
         {
           success: false,
-          error: "An account already exists with this email address.",
+          error:
+            "Registration is temporarily unavailable because Firebase Admin credentials are missing on the server.",
         },
-        { status: 409 }
+        { status: 503 },
       );
     }
 
-    // -----------------------------
-    // CREATE USER
-    // -----------------------------
+    if (!idToken) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Please verify your mobile number with the OTP before creating your account.",
+        },
+        { status: 401 },
+      );
+    }
 
-    // Password is intentionally not required here.
-    // OTP verification can be connected later.
+    let decoded;
+    try {
+      decoded = await verifyFirebaseIdToken(idToken);
+    } catch {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Your OTP session has expired. Please verify the OTP again.",
+        },
+        { status: 401 },
+      );
+    }
 
-    const [createdUser] = await db
-      .insert(users)
-      .values({
-        name,
-        email,
-        phone: phone.replace(/\D/g, ""),
-        passwordHash: null,
-        accountType,
-
-        salonName:
-          accountType === "salon_owner"
-            ? salonName
-            : null,
-
-        gstNumber:
-          accountType === "salon_owner" && gstNumber
-            ? gstNumber
-            : null,
-
-        udyamNumber:
-          accountType === "salon_owner" && udyamNumber
-            ? udyamNumber
-            : null,
-
-        addressLine: address,
-        city,
-        state,
-        pincode,
-      })
-      .returning({
-        id: users.id,
-        name: users.name,
-        email: users.email,
-        phone: users.phone,
-        accountType: users.accountType,
-        salonName: users.salonName,
-        gstNumber: users.gstNumber,
-        udyamNumber: users.udyamNumber,
-        addressLine: users.addressLine,
-        city: users.city,
-        state: users.state,
-        pincode: users.pincode,
-      });
-
-    // -----------------------------
-    // SUCCESS RESPONSE
-    // -----------------------------
+    const createdUser = await saveUserFromToken(decoded, {
+      name,
+      email,
+      phone,
+      accountType,
+      salonName,
+      gstNumber,
+      udyamNumber,
+      address,
+      city,
+      state,
+      pincode,
+    });
 
     return NextResponse.json(
       {
@@ -224,18 +163,31 @@ export async function POST(request: NextRequest) {
         message: "Your PureCuts account has been created successfully.",
         user: createdUser,
       },
-      { status: 201 }
+      { status: 201 },
     );
   } catch (error) {
+    if (error instanceof AccountExistsError) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: 409 },
+      );
+    }
+
+    if (error instanceof AdminNotConfiguredError) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: 503 },
+      );
+    }
+
+    const message =
+      error instanceof Error ? error.message : "Unable to create your account.";
+
     console.error("Registration error:", error);
 
     return NextResponse.json(
-      {
-        success: false,
-        error:
-          "Unable to create your account right now. Please try again.",
-      },
-      { status: 500 }
+      { success: false, error: message },
+      { status: 500 },
     );
   }
 }

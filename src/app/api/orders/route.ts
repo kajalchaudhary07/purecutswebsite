@@ -1,264 +1,87 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/db";
-import { orders } from "@/db/schema";
-import { eq, desc, or, ilike, count } from "drizzle-orm";
-import { ensureDbInitialized } from "@/lib/products";
 
-async function ensureOrdersSeeded() {
-  try {
-    const existing = await db.select({ val: count() }).from(orders);
-    if (existing[0]?.val > 0) return;
+import {
+  AdminNotConfiguredError,
+  getAdminAuth,
+  isFirebaseAdminConfigured,
+} from "@/lib/firebaseAdmin";
+import { getWebSessionFromRequest } from "@/lib/webSession";
+import { normalizePhone } from "@/lib/webUsers";
+import {
+  OrderValidationError,
+  createOrder,
+  getOrderByNumber,
+  getOrderByTrackingId,
+  getOrdersByPhone,
+} from "@/lib/ordersFirestore";
 
-    await db.insert(orders).values([
-      {
-        orderNumber: "PC-928410-842",
-        customerName: "Pooja Sharma",
-        customerEmail: "pooja.stylist@purecuts.in",
-        customerPhone: "9579177826",
-        salonName: "Aura Unisex Hair Studio & Academy",
-        gstNumber: "27AAACP1234F1Z9",
-        customerType: "SALON_OWNER",
-        udyamNumber: "UDYAM-MH-26-0091823",
-        addressLine: "EUREKA Building, Domkhel Road, Near Wagholi Vegetable Market",
-        city: "Pune",
-        state: "Maharashtra",
-        pincode: "412207",
-        subtotal: 3828,
-        discount: 300,
-        couponCode: "SALONPRO20",
-        deliveryFee: 0,
-        totalAmount: 3528,
-        paymentMethod: "UPI",
-        paymentStatus: "PAID",
-        orderStatus: "IN_TRANSIT",
-        trackingId: "EX-IN-48201948",
-        createdAt: new Date(Date.now() - 42 * 60 * 1000), // ~42 mins ago
-        items: [
-          {
-            productId: 1,
-            name: "Schwarzkopf Professional Bonacure Peptide Repair Rescue Deep Conditioning Treatment Hair Mask 500ml",
-            brand: "Schwarzkopf Professional",
-            price: 1237,
-            quantity: 2,
-            image: "https://purecuts.in/wp-content/uploads/2026/03/Untitled-design-1.png",
-            volumeSize: "500 ml",
-          },
-          {
-            productId: 3,
-            name: "Matrix Biolage ColorLast Color Protecting Masque",
-            brand: "Matrix",
-            price: 554,
-            quantity: 1,
-            image: "https://purecuts.in/wp-content/uploads/2026/02/matrix-6-1.png",
-            volumeSize: "490 g",
-          },
-          {
-            productId: 2,
-            name: "Schwarzkopf Professional Bonacure Peptide Repair Rescue Deep Conditioning Treatment Hair Mask 200ml",
-            brand: "Schwarzkopf Professional",
-            price: 862,
-            quantity: 1,
-            image: "https://purecuts.in/wp-content/uploads/2026/03/Untitled-design-2.png",
-            volumeSize: "200 ml",
-          },
-        ],
-      },
-      {
-        orderNumber: "PC-810492-317",
-        customerName: "Pooja Sharma",
-        customerEmail: "pooja.stylist@purecuts.in",
-        customerPhone: "9579177826",
-        salonName: "Aura Unisex Hair Studio & Academy",
-        gstNumber: "27AAACP1234F1Z9",
-        customerType: "SALON_OWNER",
-        udyamNumber: "UDYAM-MH-26-0091823",
-        addressLine: "EUREKA Building, Domkhel Road, Near Wagholi Vegetable Market",
-        city: "Pune",
-        state: "Maharashtra",
-        pincode: "412207",
-        subtotal: 4299,
-        discount: 400,
-        couponCode: "PURECUTS10",
-        deliveryFee: 0,
-        totalAmount: 3899,
-        paymentMethod: "COD",
-        paymentStatus: "PAID",
-        orderStatus: "DELIVERED",
-        trackingId: "EX-IN-31094821",
-        createdAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000 + 4 * 3600 * 1000), // ~3 days ago
-        items: [
-          {
-            productId: 1,
-            name: "Schwarzkopf Professional Bonacure Peptide Repair Rescue Deep Conditioning Treatment Hair Mask 500ml",
-            brand: "Schwarzkopf Professional",
-            price: 1237,
-            quantity: 1,
-            image: "https://purecuts.in/wp-content/uploads/2026/03/Untitled-design-1.png",
-            volumeSize: "500 ml",
-          },
-          {
-            productId: 3,
-            name: "Matrix Biolage ColorLast Color Protecting Masque",
-            brand: "Matrix",
-            price: 554,
-            quantity: 3,
-            image: "https://purecuts.in/wp-content/uploads/2026/02/matrix-6-1.png",
-            volumeSize: "490 g",
-          },
-          {
-            productId: 2,
-            name: "Schwarzkopf Professional Bonacure Peptide Repair Rescue Deep Conditioning Treatment Hair Mask 200ml",
-            brand: "Schwarzkopf Professional",
-            price: 862,
-            quantity: 1,
-            image: "https://purecuts.in/wp-content/uploads/2026/03/Untitled-design-2.png",
-            volumeSize: "200 ml",
-          },
-        ],
-      },
-    ]);
-  } catch (err) {
-    console.error("ensureOrdersSeeded error:", err);
-  }
-}
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   try {
-    await ensureDbInitialized();
+    if (!isFirebaseAdminConfigured) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Ordering is temporarily unavailable because Firebase Admin credentials are missing on the server.",
+        },
+        { status: 503 },
+      );
+    }
+
     const body = await request.json();
 
-    const orderNumber = `PC-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
-    const trackingId = `EX-IN-${Math.floor(10000000 + Math.random() * 90000000)}`;
-
-    const {
-      customerType = "GUEST",
-
-      customerName,
-      customerEmail,
-      customerPhone,
-
-      salonName,
-      gstNumber,
-      udyamNumber,
-      addressLine,
-      city,
-      state,
-      pincode,
-      subtotal,
-      discount = 0,
-      couponCode,
-      deliveryFee = 0,
-      totalAmount,
-      paymentMethod = "COD",
-      items = [],
-    } = body;
-
-    if (
-      customerType !== "SALON_OWNER" &&
-      customerType !== "GUEST" &&
-      customerType !== "LOCAL_CUSTOMER"
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "Invalid customer type",
-        },
-        {
-          status: 400,
-        }
-      );
-    }
-
-    if (
-      !customerName ||
-      !customerPhone ||
-      !addressLine ||
-      !pincode ||
-      items.length === 0
-    ) {
+    if (body?.paymentMethod === "UPI" || body?.paymentMethod === "CARD") {
       return NextResponse.json(
         {
           success: false,
           error:
-            "Missing required order information",
+            "Online payments must be started through the PayU checkout flow.",
         },
-        {
-          status: 400,
-        }
+        { status: 400 },
       );
     }
-    if (
-      customerType === "SALON_OWNER" &&
-      !gstNumber?.trim() &&
-      !udyamNumber?.trim()
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            "Salon Owner must provide either GSTIN or UDYAM number",
-        },
-        {
-          status: 400,
-        }
-      );
-    }
-    const newOrder = await db.insert(orders).values({
-      orderNumber,
 
-      customerType:
-        customerType === "SALON_OWNER"
-          ? "SALON_OWNER"
-          : "GUEST",
+    const forwarded = request.headers.get("x-forwarded-for");
+    const customerIp =
+      forwarded?.split(",")[0]?.trim() ||
+      request.headers.get("x-real-ip")?.trim() ||
+      "";
+    const ua = request.headers.get("user-agent") || "";
+    const detectedDevice = /mobile|android|iphone|ipod/i.test(ua)
+      ? "Mobile"
+      : /ipad|tablet/i.test(ua)
+        ? "Tablet"
+        : "Desktop";
 
-      customerName,
-      customerEmail: customerEmail || `${customerPhone}@customer.purecuts.in`,
-      customerPhone,
-      salonName:
-        customerType === "SALON_OWNER"
-          ? salonName || null
-          : null,
-
-      gstNumber:
-        customerType === "SALON_OWNER"
-          ? gstNumber || null
-          : null,
-
-      udyamNumber:
-        customerType === "SALON_OWNER"
-          ? udyamNumber || null
-          : null,
-      addressLine,
-      city: city || "Pune",
-      state: state || "Maharashtra",
-      pincode,
-      subtotal: Number(subtotal),
-      discount: Number(discount),
-      couponCode: couponCode || null,
-      deliveryFee: Number(deliveryFee),
-      totalAmount: Number(totalAmount),
-
-      paymentMethod,
-      paymentStatus: paymentMethod === "COD" ? "PENDING" : "PAID",
-      orderStatus: "CONFIRMED",
-      items,
-      trackingId,
-
-      // Save the actual order placement date and time
-      createdAt: new Date(),
-    }).returning();
+    const order = await createOrder(body, {
+      paymentMethod: "COD",
+      customerIp,
+      deviceType: body?.deviceType || detectedDevice,
+      origin: body?.origin || "Direct",
+    });
 
     return NextResponse.json({
       success: true,
-      order: newOrder[0] || {
-        orderNumber,
-        trackingId,
-        customerName,
-        totalAmount,
-        createdAt: new Date(),
-      },
+      order,
     });
   } catch (error) {
+    if (error instanceof OrderValidationError) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: 400 },
+      );
+    }
+
+    if (error instanceof AdminNotConfiguredError) {
+      return NextResponse.json(
+        { success: false, error: error.message },
+        { status: 503 },
+      );
+    }
+
     console.error("API /api/orders POST error:", error);
 
     return NextResponse.json(
@@ -266,116 +89,138 @@ export async function POST(request: NextRequest) {
         success: false,
         error: "Failed to save order. Please try again.",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
 
 export async function GET(request: NextRequest) {
   try {
+    if (!isFirebaseAdminConfigured) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Order lookup is temporarily unavailable because Firebase Admin credentials are missing on the server.",
+          orders: [],
+        },
+        { status: 503 },
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const orderNumber = searchParams.get("orderNumber");
     const customerPhone = searchParams.get("customerPhone");
     const trackingId = searchParams.get("trackingId");
-    const search = searchParams.get("search");
 
-    await ensureDbInitialized();
-    await ensureOrdersSeeded();
-
-    // Fetch one order when an order number is supplied.
     if (orderNumber) {
-      const rows = await db
-        .select()
-        .from(orders)
-        .where(eq(orders.orderNumber, orderNumber))
-        .limit(1);
+      const order = await getOrderByNumber(orderNumber);
 
-      if (rows.length === 0) {
+      if (!order) {
         return NextResponse.json(
           { error: "Order not found", success: false, orders: [] },
-          { status: 404 }
+          { status: 404 },
         );
       }
 
-      // Return both flat object (for backwards compatibility) and nested structure
       return NextResponse.json({
-        ...rows[0],
+        ...order,
         success: true,
-        order: rows[0],
-        orders: rows,
+        order,
+        orders: [order],
       });
     }
 
-    // Fetch by tracking ID
     if (trackingId) {
-      const rows = await db
-        .select()
-        .from(orders)
-        .where(eq(orders.trackingId, trackingId))
-        .limit(1);
-
+      const order = await getOrderByTrackingId(trackingId);
       return NextResponse.json({
         success: true,
-        orders: rows,
-        order: rows[0] || null,
+        orders: order ? [order] : [],
+        order,
       });
     }
 
-    // Fetch all orders belonging to this customer phone.
     if (customerPhone) {
-      const rows = await db
-        .select()
-        .from(orders)
-        .where(eq(orders.customerPhone, customerPhone))
-        .orderBy(desc(orders.createdAt));
+      // Listing orders for a phone number requires an authenticated session
+      // matching that phone number (either website session cookie or Firebase ID token).
+      const webSession = getWebSessionFromRequest(request);
+      let sessionPhone = webSession ? normalizePhone(webSession.phone) : "";
 
+      if (!sessionPhone) {
+        const authHeader = request.headers.get("authorization") ?? "";
+        const idToken = authHeader.toLowerCase().startsWith("bearer ")
+          ? authHeader.slice(7).trim()
+          : "";
+
+        if (idToken) {
+          try {
+            const decoded = await getAdminAuth().verifyIdToken(idToken);
+            sessionPhone = normalizePhone(decoded.phone_number);
+          } catch {
+            return NextResponse.json(
+              {
+                success: false,
+                error: "Your session has expired. Please sign in again.",
+                orders: [],
+              },
+              { status: 401 },
+            );
+          }
+        }
+      }
+
+      if (!sessionPhone) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Please sign in to view your orders.",
+            orders: [],
+          },
+          { status: 401 },
+        );
+      }
+
+      if (sessionPhone !== normalizePhone(customerPhone)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              "This mobile number is not linked to your signed-in account.",
+            orders: [],
+          },
+          { status: 403 },
+        );
+      }
+
+      const orders = await getOrdersByPhone(customerPhone);
       return NextResponse.json({
         success: true,
-        orders: rows,
+        orders,
       });
     }
 
-    // Fetch orders matching search string
-    if (search) {
-      const pattern = `%${search.trim()}%`;
-      const rows = await db
-        .select()
-        .from(orders)
-        .where(
-          or(
-            ilike(orders.orderNumber, pattern),
-            ilike(orders.trackingId, pattern),
-            ilike(orders.customerPhone, pattern),
-            ilike(orders.customerName, pattern),
-            ilike(orders.salonName, pattern)
-          )
-        )
-        .orderBy(desc(orders.createdAt))
-        .limit(15);
-
-      return NextResponse.json({
-        success: true,
-        orders: rows,
-      });
-    }
-
-    // Default: Return recent orders so page can always display active orders
-    const rows = await db
-      .select()
-      .from(orders)
-      .orderBy(desc(orders.createdAt))
-      .limit(20);
-
-    return NextResponse.json({
-      success: true,
-      orders: rows,
-    });
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          "Provide an orderNumber, trackingId, or customerPhone to look up orders.",
+        orders: [],
+      },
+      { status: 400 },
+    );
   } catch (error) {
+    if (error instanceof AdminNotConfiguredError) {
+      return NextResponse.json(
+        { success: false, error: error.message, orders: [] },
+        { status: 503 },
+      );
+    }
+
     console.error("API /api/orders GET error:", error);
 
     return NextResponse.json(
       { error: "Failed to fetch orders", success: false, orders: [] },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import { useStore } from "@/context/StoreContext";
+import { useAuth } from "@/context/AuthContext";
 import {
   Package,
   Truck,
@@ -30,6 +31,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import myorders from "@/image/myo.png";
+import { auth } from "@/lib/firebase";
 export type OrderItem = {
   productId: number;
   name: string;
@@ -126,6 +128,7 @@ function formatEstimatedDelivery(
 
 export default function OrdersHistoryPage() {
   const { addToCart, showToast, openCart } = useStore();
+  const { profile, isLoading: authLoading } = useAuth();
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -134,27 +137,42 @@ export default function OrdersHistoryPage() {
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "DELIVERED">("ALL");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  // Active phone filter
+  // Active account phone (tied to signed-in user)
   const [phoneFilter, setPhoneFilter] = useState<string>("");
-  const [isEditingPhone, setIsEditingPhone] = useState(false);
-  const [customPhoneInput, setCustomPhoneInput] = useState("");
 
   // Modals
-  const [activeTrackingOrder, setActiveTrackingOrder] = useState<Order | null>(null);
   const [activeInvoiceOrder, setActiveInvoiceOrder] = useState<Order | null>(null);
 
-  // Fetch orders from API
+  // Fetch orders for the given phone number. Orders are never listed
+  // without a phone number, so one customer cannot see another's orders.
   const fetchOrders = async (phoneToQuery?: string) => {
+    const cleanPhone = (phoneToQuery ?? "").replace(/\D/g, "");
+
+    if (cleanPhone.length !== 10) {
+      setOrders([]);
+      setLoading(false);
+      setError("");
+      return;
+    }
+
     setLoading(true);
     setError("");
     try {
-      let url = "/api/orders";
-      if (phoneToQuery && phoneToQuery.trim()) {
-        url = `/api/orders?customerPhone=${encodeURIComponent(phoneToQuery.trim())}`;
-      }
+      const idToken = (await auth?.currentUser?.getIdToken().catch(() => "")) ?? "";
 
-      const res = await fetch(url);
+      const url = `/api/orders?customerPhone=${encodeURIComponent(cleanPhone)}`;
+
+      const res = await fetch(url, {
+        credentials: "include",
+        headers: idToken ? { Authorization: `Bearer ${idToken}` } : undefined,
+      });
       const data = await res.json();
+
+      if (res.status === 401 || res.status === 403) {
+        setOrders([]);
+        setError(data.error || "Please sign in to view your orders.");
+        return;
+      }
 
       if (!res.ok || !data.success) {
         throw new Error(data.error || "Failed to load orders.");
@@ -170,43 +188,38 @@ export default function OrdersHistoryPage() {
   };
 
   useEffect(() => {
-    // Check if phone exists in localStorage
-    const savedPhone = localStorage.getItem("purecuts_customer_phone")?.trim() || "";
-    setPhoneFilter(savedPhone);
-    setCustomPhoneInput(savedPhone);
+    if (authLoading) return;
+    let active = true;
 
-    // Initial fetch: If savedPhone exists, query with it; otherwise query general recent orders
-    fetchOrders(savedPhone);
-  }, []);
+    queueMicrotask(() => {
+      if (!active) return;
+      const authPhone = (profile?.phone || "").replace(/\D/g, "");
+      const savedPhone =
+        localStorage.getItem("purecuts_customer_phone")?.replace(/\D/g, "") || "";
+      const resolvedPhone = authPhone.length === 10 ? authPhone : savedPhone;
+
+      setPhoneFilter(resolvedPhone);
+
+      if (resolvedPhone.length === 10) {
+        void fetchOrders(resolvedPhone);
+      } else {
+        setOrders([]);
+        setLoading(false);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [authLoading, profile?.phone]);
 
   const handleCopy = (text: string, key: string) => {
     navigator.clipboard.writeText(text);
     setCopiedKey(key);
-    showToast(`Copied ${key.includes("track") ? "Tracking ID" : "Order #"} to clipboard!`);
+    showToast("Copied Order # to clipboard!");
     setTimeout(() => {
       setCopiedKey(null);
     }, 2000);
-  };
-
-  const handleApplyPhoneFilter = (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanPhone = customPhoneInput.trim();
-    setPhoneFilter(cleanPhone);
-    if (cleanPhone) {
-      localStorage.setItem("purecuts_customer_phone", cleanPhone);
-    } else {
-      localStorage.removeItem("purecuts_customer_phone");
-    }
-    setIsEditingPhone(false);
-    fetchOrders(cleanPhone);
-  };
-
-  const handleClearPhoneFilter = () => {
-    setPhoneFilter("");
-    setCustomPhoneInput("");
-    localStorage.removeItem("purecuts_customer_phone");
-    setIsEditingPhone(false);
-    fetchOrders("");
   };
 
   // Reorder single item
@@ -281,7 +294,6 @@ export default function OrdersHistoryPage() {
       const q = searchQuery.toLowerCase().trim();
 
       const matchesOrderNo = order.orderNumber?.toLowerCase().includes(q);
-      const matchesTracking = order.trackingId?.toLowerCase().includes(q);
       const matchesPhone = order.customerPhone?.toLowerCase().includes(q);
       const matchesName = order.customerName?.toLowerCase().includes(q);
       const matchesSalon = order.salonName?.toLowerCase().includes(q);
@@ -293,7 +305,6 @@ export default function OrdersHistoryPage() {
 
       return (
         matchesOrderNo ||
-        matchesTracking ||
         matchesPhone ||
         matchesName ||
         matchesSalon ||
@@ -371,14 +382,14 @@ export default function OrdersHistoryPage() {
         </div>
 
         {/* Controls Toolbar: Search & Filter Tabs */}
-        <div className="bg-white rounded-2xl textp-4 sm:p-5 border border-slate-200 shadow-xs space-y-4">
+        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             {/* Search Input */}
             <div className="relative flex-1">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
-                placeholder="Search by Order #, AWB Tracking ID, product title, or phone..."
+                placeholder="Search by Order #, product title, or phone..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-10 pr-10 py-2.5 text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-purple-600 focus:bg-white text-slate-900 placeholder:text-slate-400 transition"
@@ -431,64 +442,28 @@ export default function OrdersHistoryPage() {
             </div>
           </div>
 
-          {/* Phone Account Filter & Quick Switcher */}
+          {/* Signed-in Account Strip */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 text-xs">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-slate-500 font-medium">Customer Account Phone:</span>
-
-              {!isEditingPhone ? (
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
-                    {phoneFilter ? `+91 ${phoneFilter}` : "Viewing All Recent Orders"}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingPhone(true)}
-                    className="text-[#795BCB] hover:text-[#9A37D8] font-bold hover:underline"
-                  >
-                    {phoneFilter ? "Change Phone" : "Filter by My Phone"}
-                  </button>
-                  {phoneFilter && (
-                    <button
-                      type="button"
-                      onClick={handleClearPhoneFilter}
-                      className="text-slate-400 hover:text-red-600 text-[11px]"
-                    >
-                      (Clear / Show All)
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <form onSubmit={handleApplyPhoneFilter} className="flex items-center gap-2">
-                  <input
-                    type="tel"
-                    placeholder="Enter 10-digit phone"
-                    value={customPhoneInput}
-                    onChange={(e) => setCustomPhoneInput(e.target.value)}
-                    className="px-2.5 py-1 text-xs border border-purple-400 rounded-md focus:outline-hidden focus:ring-1 focus:ring-purple-600 bg-white"
-                    autoFocus
-                  />
-                  <button
-                    type="submit"
-                    className="px-2.5 py-1 bg-[#795BCB] text-white font-bold rounded-md text-[11px] hover:bg-[#9A37D8]"
-                  >
-                    Apply
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsEditingPhone(false);
-                      setCustomPhoneInput(phoneFilter);
-                    }}
-                    className="text-slate-400 hover:text-slate-600 text-[11px]"
-                  >
-                    Cancel
-                  </button>
-                </form>
+              <span className="text-slate-500 font-medium">Account Mobile:</span>
+              <span className="font-bold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
+                {phoneFilter ? `+91 ${phoneFilter}` : "Not signed in"}
+              </span>
+              {profile?.email && (
+                <span className="text-slate-500">({profile.email})</span>
+              )}
+              {!phoneFilter && (
+                <Link
+                  href="/login"
+                  className="text-[#795BCB] hover:text-[#9A37D8] font-bold hover:underline"
+                >
+                  Sign In
+                </Link>
               )}
             </div>
-
-
+            <span className="text-[11px] text-slate-400">
+              Courier tracking ID will be shared directly on WhatsApp after dispatch.
+            </span>
           </div>
         </div>
 
@@ -512,13 +487,21 @@ export default function OrdersHistoryPage() {
             <div className="bg-red-50 border border-red-200 rounded-3xl p-8 text-center space-y-3">
               <AlertCircle className="w-8 h-8 text-red-500 mx-auto" />
               <p className="text-sm font-bold text-red-800">{error}</p>
-              <button
-                type="button"
-                onClick={() => fetchOrders(phoneFilter)}
-                className="px-4 py-2 bg-red-600 text-white rounded-xl text-xs font-bold hover:bg-red-700 transition"
-              >
-                Try Again
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  href="/login"
+                  className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-black transition"
+                >
+                  Sign In
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => fetchOrders(phoneFilter)}
+                  className="px-4 py-2 bg-red-600 text-white rounded-xl text-xs font-bold hover:bg-red-700 transition"
+                >
+                  Try Again
+                </button>
+              </div>
             </div>
           )}
 
@@ -530,14 +513,18 @@ export default function OrdersHistoryPage() {
               </div>
               <div className="max-w-md mx-auto space-y-2">
                 <h3 className="text-lg font-black text-slate-900">
-                  {searchQuery ? "No matching orders found" : "No orders found for this account"}
+                  {searchQuery
+                    ? "No matching orders found"
+                    : phoneFilter
+                      ? "No orders found for this account"
+                      : "Sign in to see your orders"}
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
                   {searchQuery
-                    ? `No orders matched your search "${searchQuery}". Please check the order number or search by phone.`
+                    ? `No orders matched your search "${searchQuery}". Please check the order number or product name.`
                     : phoneFilter
-                      ? `No orders linked to +91 ${phoneFilter}. If you ordered with another number, enter it above.`
-                      : "You haven't placed any salon supply orders yet. Orders placed during checkout will appear here in real time."}
+                      ? `No orders found for +91 ${phoneFilter}. Place your first order to see it tracked here.`
+                      : "Please sign in to your PureCuts account to view your orders."}
                 </p>
               </div>
 
@@ -551,14 +538,13 @@ export default function OrdersHistoryPage() {
                     Clear Search
                   </button>
                 )}
-                {phoneFilter && (
-                  <button
-                    type="button"
-                    onClick={handleClearPhoneFilter}
-                    className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl transition"
+                {!phoneFilter && (
+                  <Link
+                    href="/login"
+                    className="px-4 py-2.5 bg-slate-900 hover:bg-black text-white font-bold text-xs rounded-xl transition"
                   >
-                    View All Recent Orders
-                  </button>
+                    Sign In
+                  </Link>
                 )}
                 <Link
                   href="/category/all"
@@ -629,26 +615,6 @@ export default function OrdersHistoryPage() {
                             <Calendar className="w-3.5 h-3.5 text-purple-600 shrink-0" />
                             <span>Ordered on: <strong className="text-slate-900 font-extrabold">{exactOrderTime}</strong></span>
                           </span>
-
-                          {order.trackingId && (
-                            <span className="flex items-center gap-1.5 text-slate-500">
-                              <Truck className="w-3.5 h-3.5 text-slate-400" />
-                              <span>AWB Tracking:</span>
-                              <strong className="text-slate-800 font-bold">{order.trackingId}</strong>
-                              <button
-                                type="button"
-                                onClick={() => handleCopy(order.trackingId!, `track-${order.orderNumber}`)}
-                                className="text-purple-600 hover:text-purple-800 ml-0.5"
-                                title="Copy Tracking ID"
-                              >
-                                {copiedKey === `track-${order.orderNumber}` ? (
-                                  <Check className="w-3 h-3 text-emerald-600 inline" />
-                                ) : (
-                                  <Copy className="w-3 h-3 inline" />
-                                )}
-                              </button>
-                            </span>
-                          )}
                         </div>
                       </div>
 
@@ -885,146 +851,6 @@ export default function OrdersHistoryPage() {
             })}
         </div>
 
-        {/* Live Tracking Detailed Modal */}
-        {activeTrackingOrder && (
-          <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-2xl rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-200 space-y-6 max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in-95 duration-200">
-              <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-                <div>
-                  <span className="text-[11px] font-extrabold uppercase tracking-widest text-[#795BCB] bg-purple-50 px-2.5 py-1 rounded-full border border-purple-100">
-                    Live Shipment Tracker
-                  </span>
-                  <h3 className="text-xl font-black text-slate-900 mt-1">
-                    Order #{activeTrackingOrder.orderNumber}
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    AWB Tracking Code: <strong className="text-slate-800">{activeTrackingOrder.trackingId || "EX-IN-49201842"}</strong>
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTrackingOrder(null)}
-                  className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Status Header */}
-              <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-100 flex items-center justify-between text-xs">
-                <div>
-                  <span className="text-slate-500 block">Current Shipment Status:</span>
-                  <strong className="text-[#795BCB] text-sm font-black">
-                    {activeTrackingOrder.orderStatus?.toUpperCase() === "DELIVERED"
-                      ? "Delivered to Doorstep"
-                      : "Dispatched from Wagholi Fulfillment Center"}
-                  </strong>
-                </div>
-
-                <div className="text-right">
-                  <span className="text-slate-500 block">Fulfillment Hub:</span>
-                  <strong className="text-slate-800">Domkhel Rd, Wagholi Pune</strong>
-                </div>
-              </div>
-
-              {/* Checkpoints Timeline */}
-              <div className="space-y-6 pl-4 border-l-2 border-purple-200 ml-3">
-                {/* Milestone 1 */}
-                <div className="relative">
-                  <span className="absolute -left-[23px] top-0 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-emerald-100" />
-                  <div className="text-xs space-y-1">
-                    <strong className="text-slate-900 font-bold block">
-                      Order Booked &amp; Authenticated
-                    </strong>
-                    <p className="text-slate-500">
-                      Payment and salon billing verified in PureCuts inventory engine.
-                    </p>
-                    <span className="text-[11px] text-purple-700 font-semibold block">
-                      {formatOrderExactTime(activeTrackingOrder.createdAt)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Milestone 2 */}
-                <div className="relative">
-                  <span className="absolute -left-[23px] top-0 w-4 h-4 rounded-full bg-emerald-500 ring-4 ring-emerald-100" />
-                  <div className="text-xs space-y-1">
-                    <strong className="text-slate-900 font-bold block">
-                      Quality Inspected &amp; Tamper Sealed
-                    </strong>
-                    <p className="text-slate-500">
-                      Packed securely at PureCuts Wagholi Domkhel Road Central Warehouse.
-                    </p>
-                    <span className="text-[11px] text-slate-400 block">Wagholi Hub QC Passed</span>
-                  </div>
-                </div>
-
-                {/* Milestone 3 */}
-                <div className="relative">
-                  <span
-                    className={`absolute -left-[23px] top-0 w-4 h-4 rounded-full ring-4 ${activeTrackingOrder.orderStatus?.toUpperCase() === "DELIVERED"
-                      ? "bg-emerald-500 ring-emerald-100"
-                      : "bg-[#795BCB] ring-purple-100"
-                      }`}
-                  />
-                  <div className="text-xs space-y-1">
-                    <strong className="text-slate-900 font-bold block">
-                      Assigned to Express Delivery Courier
-                    </strong>
-                    <p className="text-slate-500">
-                      Tracking code <span className="font-mono font-bold text-slate-800">{activeTrackingOrder.trackingId || "EX-IN-49201842"}</span> generated for doorstep delivery.
-                    </p>
-                    <span className="text-[11px] text-slate-400 block">Pune Express Fleet</span>
-                  </div>
-                </div>
-
-                {/* Milestone 4 */}
-                <div className="relative">
-                  <span
-                    className={`absolute -left-[23px] top-0 w-4 h-4 rounded-full ring-4 ${activeTrackingOrder.orderStatus?.toUpperCase() === "DELIVERED"
-                      ? "bg-emerald-500 ring-emerald-100"
-                      : "bg-slate-300 ring-slate-100"
-                      }`}
-                  />
-                  <div className="text-xs space-y-1">
-                    <strong className="text-slate-900 font-bold block">
-                      Delivered to Destination
-                    </strong>
-                    <p className="text-slate-500">
-                      Handed over to {activeTrackingOrder.customerName || "Salon Recipient"} at {activeTrackingOrder.addressLine || "Registered Salon Address"}.
-                    </p>
-                    <span className="text-[11px] font-semibold text-emerald-700 block">
-                      {activeTrackingOrder.orderStatus?.toUpperCase() === "DELIVERED"
-                        ? "Handover Completed Successfully"
-                        : "Estimated within 24 Hours"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Delivery Helpline Box */}
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                <div>
-                  <strong className="text-slate-900 block font-bold">Have Questions About This Delivery?</strong>
-                  <span className="text-slate-500">Contact Wagholi Hub dispatch manager directly</span>
-                </div>
-                <a
-                  href={`https://wa.me/919579177826?text=${encodeURIComponent(
-                    `Hi PureCuts support, I am tracking Order #${activeTrackingOrder.orderNumber} (AWB: ${activeTrackingOrder.trackingId}). Please update me on delivery status.`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl transition text-center shrink-0 flex items-center justify-center gap-1.5"
-                >
-                  <PhoneCall className="w-3.5 h-3.5" />
-                  <span>WhatsApp Support (+91 9579177826)</span>
-                </a>
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* GST Tax Invoice Modal */}
         {activeInvoiceOrder && (
           <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -1123,9 +949,6 @@ export default function OrdersHistoryPage() {
                         UDYAM Reg: <strong className="font-mono font-bold">{activeInvoiceOrder.udyamNumber}</strong>
                       </p>
                     )}
-                    <p className="text-slate-700">
-                      AWB Courier: <strong className="font-mono">{activeInvoiceOrder.trackingId || "EX-IN-49201842"}</strong>
-                    </p>
                   </div>
                 </div>
 

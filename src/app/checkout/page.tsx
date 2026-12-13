@@ -23,6 +23,7 @@ import {
   FileText,
 } from "lucide-react";
 import { State, City } from "country-state-city";
+import { validateGstinMath, validateUdyamRules } from "@/lib/businessVerification";
 
 type CustomerType = "SALON_OWNER" | "LOCAL_CUSTOMER";
 
@@ -60,8 +61,24 @@ const PHONE_REGEX = /^[6-9]\d{9}$/;
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const PINCODE_REGEX = /^\d{6}$/;
 const CITY_STATE_REGEX = /^[a-zA-Z\s]{2,40}$/;
-const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
-const UDYAM_REGEX = /^UDYAM-[A-Z]{2}-\d{2}-\d{7}$/;
+
+function submitPayUForm(action: string, fields: Record<string, string>) {
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = action;
+  form.style.display = "none";
+
+  Object.entries(fields).forEach(([name, value]) => {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value;
+    form.appendChild(input);
+  });
+
+  document.body.appendChild(form);
+  form.submit();
+}
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -84,58 +101,145 @@ export default function CheckoutPage() {
   const [errorMsg, setErrorMsg] = useState("");
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [bizVerification, setBizVerification] = useState<{
+    status: "idle" | "verifying" | "verified" | "failed";
+    message: string;
+  }>({ status: "idle", message: "" });
+
+  const verifyBusinessCredentials = async (
+    gstVal: string,
+    udyamVal: string,
+    salonNameVal = formData.salonName,
+    phoneVal = formData.phone
+  ) => {
+    const cleanGst = gstVal.trim().toUpperCase();
+    const cleanUdyam = udyamVal.trim().toUpperCase();
+
+    if (!cleanGst && !cleanUdyam) {
+      setBizVerification({ status: "idle", message: "" });
+      return;
+    }
+
+    setBizVerification({
+      status: "verifying",
+      message: "Verifying GSTIN / UDYAM details...",
+    });
+
+    try {
+      const res = await fetch("/api/verify-business", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          gstNumber: cleanGst,
+          udyamNumber: cleanUdyam,
+          salonName: salonNameVal,
+          phone: phoneVal,
+          source: "checkout",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !data.success) {
+        setBizVerification({
+          status: "failed",
+          message: data.error || "Verification failed.",
+        });
+        if (data.fieldErrors) {
+          setFieldErrors((prev) => ({ ...prev, ...data.fieldErrors }));
+        }
+        return;
+      }
+
+      setBizVerification({
+        status: "verified",
+        message: data.message || "Business details verified.",
+      });
+      setFieldErrors((prev) => ({
+        ...prev,
+        gstNumber: "",
+        udyamNumber: "",
+        businessCred: "",
+      }));
+
+      if (data.matchedSalonName) {
+        setFormData((prev) =>
+          prev.salonName.trim()
+            ? prev
+            : { ...prev, salonName: data.matchedSalonName }
+        );
+      }
+    } catch {
+      setBizVerification({
+        status: "failed",
+        message: "Unable to connect for verification right now.",
+      });
+    }
+  };
 
   /*
    * Load saved profile information.
    * Checks both purecuts_salon_profile and purecuts_user from login/registration.
    */
   useEffect(() => {
-    try {
-      const savedSalonProfile = localStorage.getItem("purecuts_salon_profile");
-      const savedUser = localStorage.getItem("purecuts_user");
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const savedSalonProfile = localStorage.getItem("purecuts_salon_profile");
+        const savedUser = localStorage.getItem("purecuts_user");
 
-      let prefill: Partial<FormData> = {};
+        let prefill: Partial<FormData> = {};
+        let detectedType: CustomerType | null = null;
 
-      if (savedSalonProfile) {
-        try {
-          prefill = { ...prefill, ...JSON.parse(savedSalonProfile) };
-        } catch { }
+        if (savedSalonProfile) {
+          try {
+            prefill = { ...prefill, ...JSON.parse(savedSalonProfile) };
+          } catch { }
+        }
+
+        if (savedUser) {
+          try {
+            const userObj = JSON.parse(savedUser);
+            prefill = {
+              ...prefill,
+              name: userObj.name || prefill.name || "",
+              email: userObj.email || prefill.email || "",
+              phone: userObj.phone || prefill.phone || "",
+              salonName: userObj.salonName || prefill.salonName || "",
+              gstNumber: userObj.gstNumber || prefill.gstNumber || "",
+              udyamNumber: userObj.udyamNumber || prefill.udyamNumber || "",
+              address: userObj.address || prefill.address || "",
+              city: userObj.city || prefill.city || "",
+              state: userObj.state || prefill.state || "",
+              pincode: userObj.pincode || prefill.pincode || "",
+            };
+
+            if (userObj.accountType === "salon_owner") {
+              detectedType = "SALON_OWNER";
+            } else if (userObj.accountType === "local_customer") {
+              detectedType = "LOCAL_CUSTOMER";
+            }
+          } catch { }
+        }
+
+        if (detectedType) {
+          setCustomerType((prev) => prev ?? detectedType);
+        }
+
+        setFormData((previous) => ({
+          ...previous,
+          ...prefill,
+          pincode: pincode || prefill.pincode || previous.pincode || "",
+          city: deliveryCity?.split(",")[0] || prefill.city || previous.city || "",
+        }));
+      } catch (error) {
+        console.error("Failed to load user profile:", error);
       }
-
-      if (savedUser) {
-        try {
-          const userObj = JSON.parse(savedUser);
-          prefill = {
-            ...prefill,
-            name: userObj.name || prefill.name || "",
-            email: userObj.email || prefill.email || "",
-            phone: userObj.phone || prefill.phone || "",
-            salonName: userObj.salonName || prefill.salonName || "",
-            gstNumber: userObj.gstNumber || prefill.gstNumber || "",
-            udyamNumber: userObj.udyamNumber || prefill.udyamNumber || "",
-            address: userObj.address || prefill.address || "",
-            city: userObj.city || prefill.city || "",
-            state: userObj.state || prefill.state || "",
-            pincode: userObj.pincode || prefill.pincode || "",
-          };
-
-          if (userObj.accountType === "salon_owner" && !customerType) {
-            setCustomerType("SALON_OWNER");
-          } else if (userObj.accountType === "local_customer" && !customerType) {
-            setCustomerType("LOCAL_CUSTOMER");
-          }
-        } catch { }
-      }
-
-      setFormData((previous) => ({
-        ...previous,
-        ...prefill,
-        pincode: pincode || prefill.pincode || previous.pincode || "",
-        city: deliveryCity?.split(",")[0] || prefill.city || previous.city || "",
-      }));
-    } catch (error) {
-      console.error("Failed to load user profile:", error);
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, [pincode, deliveryCity]);
 
   /*
@@ -202,8 +306,9 @@ export default function CheckoutPage() {
       case "gstNumber": {
         if (currentType === "SALON_OWNER") {
           const val = value.trim().toUpperCase();
-          if (val && val.length !== 15) {
-            return "GSTIN must be 15 alphanumeric characters (e.g. 27AAAAA0000A1Z5).";
+          if (val) {
+            const check = validateGstinMath(val);
+            if (!check.valid) return check.error || "Invalid GSTIN.";
           }
         }
         return "";
@@ -211,8 +316,9 @@ export default function CheckoutPage() {
       case "udyamNumber": {
         if (currentType === "SALON_OWNER") {
           const val = value.trim().toUpperCase();
-          if (val && !UDYAM_REGEX.test(val) && val.length < 12) {
-            return "UDYAM format: UDYAM-XX-00-0000000.";
+          if (val) {
+            const check = validateUdyamRules(val);
+            if (!check.valid) return check.error || "Invalid UDYAM number.";
           }
         }
         return "";
@@ -365,6 +471,24 @@ export default function CheckoutPage() {
           .replace(/[^a-zA-Z0-9]/g, "")
           .toUpperCase()
           .slice(0, 15);
+        if (sanitizedValue.length === 15) {
+          const check = validateGstinMath(sanitizedValue);
+          if (check.valid) {
+            void verifyBusinessCredentials(sanitizedValue, formData.udyamNumber);
+          } else {
+            setTouched((prev) => ({ ...prev, gstNumber: true }));
+            setFieldErrors((prev) => ({
+              ...prev,
+              gstNumber: check.error || "Invalid GSTIN.",
+            }));
+            setBizVerification({
+              status: "failed",
+              message: check.error || "Invalid GSTIN.",
+            });
+          }
+        } else {
+          setBizVerification({ status: "idle", message: "" });
+        }
         break;
 
       case "udyamNumber":
@@ -373,6 +497,24 @@ export default function CheckoutPage() {
           .replace(/[^a-zA-Z0-9-]/g, "")
           .toUpperCase()
           .slice(0, 19);
+        if (sanitizedValue.length === 19) {
+          const check = validateUdyamRules(sanitizedValue);
+          if (check.valid) {
+            void verifyBusinessCredentials(formData.gstNumber, sanitizedValue);
+          } else {
+            setTouched((prev) => ({ ...prev, udyamNumber: true }));
+            setFieldErrors((prev) => ({
+              ...prev,
+              udyamNumber: check.error || "Invalid UDYAM number.",
+            }));
+            setBizVerification({
+              status: "failed",
+              message: check.error || "Invalid UDYAM number.",
+            });
+          }
+        } else {
+          setBizVerification({ status: "idle", message: "" });
+        }
         break;
 
       case "address":
@@ -409,6 +551,7 @@ export default function CheckoutPage() {
     setErrorMsg("");
     setTouched({});
     setFieldErrors({});
+    setBizVerification({ status: "idle", message: "" });
 
     if (type === "LOCAL_CUSTOMER") {
       setFormData((previous) => ({
@@ -417,6 +560,8 @@ export default function CheckoutPage() {
         gstNumber: "",
         udyamNumber: "",
       }));
+    } else if (formData.gstNumber.trim() || formData.udyamNumber.trim()) {
+      void verifyBusinessCredentials(formData.gstNumber, formData.udyamNumber);
     }
   };
 
@@ -530,6 +675,15 @@ export default function CheckoutPage() {
         deliveryFee,
         totalAmount,
         paymentMethod: formData.paymentMethod,
+        origin:
+          typeof document !== "undefined" && document.referrer
+            ? document.referrer
+            : "Direct",
+        deviceType:
+          typeof navigator !== "undefined" &&
+          /mobile|android|iphone/i.test(navigator.userAgent)
+            ? "Mobile"
+            : "Desktop",
         items: cart.map((item) => ({
           productId: item.productId,
           name: item.name,
@@ -542,7 +696,14 @@ export default function CheckoutPage() {
         })),
       };
 
-      const response = await fetch("/api/orders", {
+      const isOnlinePayment =
+        formData.paymentMethod === "UPI" || formData.paymentMethod === "CARD";
+
+      const endpoint = isOnlinePayment
+        ? "/api/payments/payu/initiate"
+        : "/api/orders";
+
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -556,11 +717,18 @@ export default function CheckoutPage() {
         throw new Error(data.error || "Failed to place order.");
       }
 
-      // Remember the phone number used for this successful order.
+      // Remember the phone number used for this checkout.
       localStorage.setItem(
         "purecuts_customer_phone",
         formData.phone.trim()
       );
+
+      if (isOnlinePayment) {
+        // Hand off to PayU Hosted Checkout. The cart is cleared only after
+        // the payment succeeds and the user lands on the success page.
+        submitPayUForm(data.action, data.fields);
+        return;
+      }
 
       try {
         confetti({
@@ -1037,7 +1205,7 @@ export default function CheckoutPage() {
               {/* SECTION 2: SALON OWNER BUSINESS DETAILS (Only for Salon Owner) */}
               {customerType === "SALON_OWNER" && (
                 <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-xs space-y-5">
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                  <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
                     <div className="flex items-center gap-2">
                       <Building2 className="w-5 h-5 text-[#795BCB]" />
                       <div>
@@ -1045,10 +1213,25 @@ export default function CheckoutPage() {
                           2. Salon Business Credentials
                         </h2>
                         <p className="text-[11px] text-slate-500">
-                          Add your business name and GSTIN or UDYAM for business invoice.
+                          Add your business name and GSTIN or UDYAM — verified automatically on the backend.
                         </p>
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void verifyBusinessCredentials(
+                          formData.gstNumber,
+                          formData.udyamNumber
+                        )
+                      }
+                      disabled={bizVerification.status === "verifying"}
+                      className="shrink-0 px-3 py-1.5 rounded-xl bg-[#795BCB] hover:bg-[#6246B0] text-white text-[11px] font-bold transition disabled:opacity-50 cursor-pointer"
+                    >
+                      {bizVerification.status === "verifying"
+                        ? "Verifying..."
+                        : "Verify Now"}
+                    </button>
                   </div>
 
                   {/* SALON NAME */}
@@ -1177,19 +1360,31 @@ export default function CheckoutPage() {
                   </div>
 
                   {/* Credential Note Banner */}
-                  <div className={`p-3.5 rounded-2xl text-xs flex items-center gap-2.5 transition ${touched.businessCred && fieldErrors.businessCred
-                    ? "bg-rose-50 border border-rose-200 text-rose-800"
-                    : "bg-[#795BCB]/10 border border-[#795BCB]/20 text-slate-800"
-                    }`}>
-                    <AlertCircle className={`w-4 h-4 shrink-0 ${touched.businessCred && fieldErrors.businessCred
-                      ? "text-rose-600"
-                      : "text-[#795BCB]"
-                      }`} />
-                    <span>
-                      At least one business identification is required:{" "}
-                      <strong>GSTIN</strong> or <strong>UDYAM Number</strong> for verification and B2B invoice generation.
-                    </span>
-                  </div>
+                  {bizVerification.status === "verified" ? (
+                    <div className="p-3.5 rounded-2xl text-xs flex items-center gap-2.5 bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold">
+                      <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                      <span>{bizVerification.message}</span>
+                    </div>
+                  ) : bizVerification.status === "failed" ? (
+                    <div className="p-3.5 rounded-2xl text-xs flex items-center gap-2.5 bg-rose-50 border border-rose-200 text-rose-800 font-semibold">
+                      <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                      <span>{bizVerification.message}</span>
+                    </div>
+                  ) : (
+                    <div className={`p-3.5 rounded-2xl text-xs flex items-center gap-2.5 transition ${touched.businessCred && fieldErrors.businessCred
+                      ? "bg-rose-50 border border-rose-200 text-rose-800"
+                      : "bg-[#795BCB]/10 border border-[#795BCB]/20 text-slate-800"
+                      }`}>
+                      <AlertCircle className={`w-4 h-4 shrink-0 ${touched.businessCred && fieldErrors.businessCred
+                        ? "text-rose-600"
+                        : "text-[#795BCB]"
+                        }`} />
+                      <span>
+                        At least one business identification is required:{" "}
+                        <strong>GSTIN</strong> or <strong>UDYAM Number</strong> for verification and B2B invoice generation.
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1363,12 +1558,20 @@ export default function CheckoutPage() {
                 {isSubmitting ? (
                   <>
                     <span className="w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                    <span>Processing Order...</span>
+                    <span>
+                      {formData.paymentMethod === "COD"
+                        ? "Processing Order..."
+                        : "Redirecting to PayU..."}
+                    </span>
                   </>
                 ) : (
                   <>
                     <Lock className="w-4 h-4" />
-                    <span>Confirm & Place Order</span>
+                    <span>
+                      {formData.paymentMethod === "COD"
+                        ? "Confirm & Place Order"
+                        : "Pay Securely with PayU"}
+                    </span>
                   </>
                 )}
               </button>

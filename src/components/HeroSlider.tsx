@@ -86,17 +86,16 @@ export function HeroSlider() {
             relative
             rounded-3xl
             overflow-hidden
-           min-h-0
-h-[190px]
-max-sm:aspect-auto
-sm:h-auto
-sm:min-h-[360px]
-lg:min-h-[420px]
+            min-h-0
+            h-[155px]
+            max-sm:aspect-auto
+            sm:h-auto
+            sm:min-h-[240px]
+            lg:min-h-[280px]
             flex
             items-center
             shadow-xl
-border-0
-           
+            border-0
           "
         >
           {/* Background image */}
@@ -285,7 +284,7 @@ border-0"
             <Image
               src={banner}
               alt="Salon wholesale banner"
-              className="object-contain object-center"
+              className="w-full h-[135px] object-cover object-center"
             />
 
             <Link
@@ -397,7 +396,7 @@ border-0
             <Image
               src={banner2}
               alt="Salon product promotional banner"
-              className=" object-center"
+              className="w-full h-[135px] object-cover object-center"
             />
             <Link
               href="/category/all?brand=Streax%20Professional"

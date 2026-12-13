@@ -153,7 +153,7 @@ export interface Order {
 }
 
 export interface Review {
-  id: number;
+  id: number | string;
   productId: number | string;
   userName: string;
   rating: number;

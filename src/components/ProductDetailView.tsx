@@ -117,7 +117,9 @@ export function ProductDetailView({
   >("desc");
   const [checkPin, setCheckPin] = useState(pincode);
   const [pinResult, setPinResult] = useState<string | null>(
-    `Delivery to ${pincode} (${deliveryCity.split(",")[0]}): Guaranteed by Tomorrow, 5:00 PM`,
+    pincode
+      ? `Delivery to ${pincode}${deliveryCity ? ` (${deliveryCity.split(",")[0]})` : ""}: Guaranteed by Tomorrow, 5:00 PM`
+      : null,
   );
 
   // Review form state
@@ -200,6 +202,7 @@ export function ProductDetailView({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           productId: product.id,
+          productName: product.name,
           userName: reviewName,
           rating: reviewRating,
           comment: reviewComment,
@@ -724,13 +727,32 @@ export function ProductDetailView({
             </div>
           )}
 
-          {activeTab === "reviews" && (
+          {activeTab === "reviews" && (() => {
+            const totalRevs = reviewsList.length;
+            const avgRating =
+              totalRevs > 0
+                ? (
+                    reviewsList.reduce((s, r) => s + Number(r.rating || 0), 0) /
+                    totalRevs
+                  ).toFixed(1)
+                : String(product.rating || "0.0");
+            const pct = (stars: number) =>
+              totalRevs > 0
+                ? Math.round(
+                    (reviewsList.filter((r) => Math.round(r.rating) === stars)
+                      .length /
+                      totalRevs) *
+                      100,
+                  )
+                : 0;
+
+            return (
             <div className="space-y-8">
               {/* Review summary row */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center p-6 bg-slate-50 rounded-2xl border border-slate-100">
                 <div className="text-center md:border-r border-slate-200">
                   <span className="text-4xl font-black text-slate-900">
-                    {product.rating || "4.8"}
+                    {avgRating}
                   </span>
                   <div className="flex justify-center text-amber-500 my-1">
                     {[...Array(5)].map((_, i) => (
@@ -738,85 +760,81 @@ export function ProductDetailView({
                     ))}
                   </div>
                   <span className="text-xs text-slate-500">
-                    Based on {reviewsList.length} reviews
+                    {totalRevs > 0
+                      ? `Based on ${totalRevs} verified review${totalRevs > 1 ? "s" : ""}`
+                      : "No customer reviews yet"}
                   </span>
                 </div>
 
                 <div className="md:col-span-2 space-y-1.5 text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="w-12 text-slate-500 font-medium">
-                      5 Star
-                    </span>
-                    <div className="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
-                      <div className="h-full bg-emerald-500 w-[85%]" />
-                    </div>
-                    <span className="w-8 text-right font-bold text-slate-700">
-                      85%
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-12 text-slate-500 font-medium">
-                      4 Star
-                    </span>
-                    <div className="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
-                      <div className="h-full bg-emerald-400 w-[12%]" />
-                    </div>
-                    <span className="w-8 text-right font-bold text-slate-700">
-                      12%
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-12 text-slate-500 font-medium">
-                      3 Star
-                    </span>
-                    <div className="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
-                      <div className="h-full bg-amber-400 w-[3%]" />
-                    </div>
-                    <span className="w-8 text-right font-bold text-slate-700">
-                      3%
-                    </span>
-                  </div>
+                  {[5, 4, 3].map((stars) => {
+                    const p = pct(stars);
+                    return (
+                      <div key={stars} className="flex items-center gap-2">
+                        <span className="w-12 text-slate-500 font-medium">
+                          {stars} Star
+                        </span>
+                        <div className="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full ${stars === 5 ? "bg-emerald-500" : stars === 4 ? "bg-emerald-400" : "bg-amber-400"}`}
+                            style={{ width: `${p}%` }}
+                          />
+                        </div>
+                        <span className="w-8 text-right font-bold text-slate-700">
+                          {p}%
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
               {/* Review list */}
               <div className="space-y-4">
-                {reviewsList.map((rev) => (
-                  <div
-                    key={rev.id}
-                    className="p-4 rounded-2xl border border-slate-100 bg-white shadow-xs space-y-2 text-xs"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-full bg-amber-100 text-amber-800 font-bold flex items-center justify-center text-[10px]">
-                          {rev.userName[0]}
+                {reviewsList.length === 0 ? (
+                  <p className="text-xs text-slate-500 text-center py-4">
+                    No customer reviews yet — be the first to review this product below!
+                  </p>
+                ) : (
+                  reviewsList.map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="p-4 rounded-2xl border border-slate-100 bg-white shadow-xs space-y-2 text-xs"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <div className="w-7 h-7 rounded-full bg-amber-100 text-amber-800 font-bold flex items-center justify-center text-[10px]">
+                            {rev.userName[0]}
+                          </div>
+                          <div>
+                            <span className="font-bold text-slate-900 block">
+                              {rev.userName}
+                            </span>
+                            {rev.verifiedPurchase && (
+                              <span className="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">
+                                <Check className="w-3 h-3" /> Verified Buyer
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <div>
-                          <span className="font-bold text-slate-900 block">
-                            {rev.userName}
-                          </span>
-                          <span className="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">
-                            <Check className="w-3 h-3" /> Verified Salon Buyer
-                          </span>
+                        <div className="flex text-amber-400">
+                          {[...Array(rev.rating)].map((_, i) => (
+                            <Star
+                              key={i}
+                              className="w-3.5 h-3.5 fill-amber-400"
+                            />
+                          ))}
                         </div>
                       </div>
-                      <div className="flex text-amber-400">
-                        {[...Array(rev.rating)].map((_, i) => (
-                          <Star
-                            key={i}
-                            className="w-3.5 h-3.5 fill-amber-400"
-                          />
-                        ))}
-                      </div>
+                      {rev.title && (
+                        <h4 className="font-bold text-slate-800">{rev.title}</h4>
+                      )}
+                      <p className="text-slate-600 leading-relaxed">
+                        {rev.comment}
+                      </p>
                     </div>
-                    {rev.title && (
-                      <h4 className="font-bold text-slate-800">{rev.title}</h4>
-                    )}
-                    <p className="text-slate-600 leading-relaxed">
-                      {rev.comment}
-                    </p>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
 
               {/* Submit Review Form */}
@@ -894,7 +912,8 @@ export function ProductDetailView({
                 )}
               </div>
             </div>
-          )}
+            );
+          })()}
         </div>
       </div>
 

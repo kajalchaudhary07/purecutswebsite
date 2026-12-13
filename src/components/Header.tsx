@@ -250,10 +250,24 @@ export function Header() {
 
   const [isListening, setIsListening] = useState(false);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
+  const [isVerifiedAdmin, setIsVerifiedAdmin] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<VoiceSearchStatus>("idle");
   const [voiceTranscript, setVoiceTranscript] = useState("");
   const [voiceErrorMessage, setVoiceErrorMessage] = useState("");
   const recognitionRef = useRef<any>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/dashboard/auth", { credentials: "include", cache: "no-store" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        if (active) setIsVerifiedAdmin(Boolean(data?.admin));
+      })
+      .catch(() => {
+        if (active) setIsVerifiedAdmin(false);
+      });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     setSelectedSuggestionIndex(-1);
@@ -648,6 +662,14 @@ export function Header() {
         ref={headerRef}
         className="fixed top-0 left-0 right-0 z-[100] w-full bg-white border-b border-slate-200 shadow-sm"
       >
+        {isVerifiedAdmin && (
+          <div className="flex h-9 items-center justify-between bg-[#1d2327] px-4 text-xs text-white sm:px-6">
+            <span className="font-semibold">PureCuts Admin</span>
+            <Link href="/dashboard" className="rounded px-3 py-1 font-semibold hover:bg-white/15">
+              Dashboard
+            </Link>
+          </div>
+        )}
         {/* ===================================================== DESKTOP HEADER IMPORTANT: Existing desktop design is preserved. Visible from lg and above. ===================================================== */}
         <div className="hidden lg:block">
           {" "}
@@ -897,16 +919,14 @@ export function Header() {
                             onClick={() => setIsAccountOpen(false)}
                             className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-[#795BCB] hover:bg-[#795BCB]/10 rounded-lg transition"
                           >
-                            <User className="w-4 h-4 text-[#795BCB]" /> Sign in
-                            to PureCuts
+                            <User className="w-4 h-4 text-[#795BCB]" /> Sign In
                           </Link>
                           <Link
                             href="/register"
                             onClick={() => setIsAccountOpen(false)}
-                            className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-lg transition"
+                            className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 rounded-lg transition"
                           >
-                            <Building2 className="w-4 h-4 text-slate-400" />{" "}
-                            Register as Salon Owner
+                            <Sparkles className="w-4 h-4 text-[#795BCB]" /> Sign Up
                           </Link>
                         </>
                       ) : (
@@ -915,8 +935,7 @@ export function Header() {
                           onClick={() => setIsAccountOpen(false)}
                           className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-lg transition"
                         >
-                          <User className="w-4 h-4 text-slate-400" /> My Salon
-                          Profile
+                          <User className="w-4 h-4 text-slate-400" /> My Profile
                         </Link>
                       )}
 
@@ -1138,17 +1157,17 @@ export function Header() {
                             onClick={() => setIsAccountOpen(false)}
                             className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-[#795BCB] hover:bg-[#795BCB]/10 rounded-lg transition"
                           >
-                            <User className="w-4 h-4" />
-                            Sign in to PureCuts
+                            <User className="w-4 h-4 text-[#795BCB]" />
+                            Sign In
                           </Link>
 
                           <Link
                             href="/register"
                             onClick={() => setIsAccountOpen(false)}
-                            className="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-lg transition"
+                            className="flex items-center gap-2 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 rounded-lg transition"
                           >
-                            <Building2 className="w-4 h-4 text-slate-400" />
-                            Register as Salon Owner
+                            <Sparkles className="w-4 h-4 text-[#795BCB]" />
+                            Sign Up
                           </Link>
                         </>
                       ) : (
