@@ -16,11 +16,10 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://purecuts.in"),
   title: "PureCuts - Professional Salon, Beauty & Personal Care Superstore",
   description:
     "Official PureCuts Marketplace. Genuine salon supplies, Matrix, L'Oréal Majirel, Schwarzkopf Bonacure, Ikonic straighteners, Wahl clippers, and Dr. Rashel facial kits with express Pune Wagholi dispatch.",
-  keywords:
-    "PureCuts, salon supplies, beauty marketplace, hair color, loreal majirel, matrix masque, wahl super taper, ikonic hair dryer, dr rashel cream, salon furniture, salon disposables, pune wagholi",
 };
 
 export default function RootLayout({

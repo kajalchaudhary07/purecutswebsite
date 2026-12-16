@@ -472,11 +472,11 @@ border-0
                 "
               >
                 <span className="text-amber-400 font-extrabold block">
-                  ₹499+ Orders
+                  Delivery across India
                 </span>
 
                 <span className="text-[11px] text-slate-400">
-                  Free Express Delivery
+                  Charges shown at checkout
                 </span>
               </div>
 

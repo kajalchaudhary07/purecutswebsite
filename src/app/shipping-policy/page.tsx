@@ -34,7 +34,7 @@ export default function ShippingPolicyPage() {
         <section className="space-y-2">
           <h2 className="text-base font-bold text-slate-900">2. Shipping Charges</h2>
           <p>
-            Orders above <strong>₹499</strong> qualify for <strong>FREE Standard Shipping</strong> across India. For orders below ₹499, a nominal shipping charge of ₹49 is applied.
+            Delivery charges apply to every order and are calculated from the delivery pincode at checkout. Delivery charges may change according to the order.
           </p>
         </section>
 

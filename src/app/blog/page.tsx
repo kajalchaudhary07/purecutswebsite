@@ -2,6 +2,13 @@ import React from "react";
 import Link from "next/link";
 import { getBlogPosts } from "@/lib/products";
 import { BookOpen, Clock, User, ArrowRight, Sparkles } from "lucide-react";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "Salon and Beauty Tips | PureCuts Blog",
+  description: "Explore salon advice, beauty tips and professional product guides from PureCuts.",
+  alternates: { canonical: "/blog" },
+};
 
 export const dynamic = "force-dynamic";
 

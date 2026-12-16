@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { deliveryCharge } from "@/lib/delivery";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStore } from "@/context/StoreContext";
@@ -88,8 +89,8 @@ export default function CheckoutPage() {
     subtotal,
     couponDiscount,
     appliedCoupon,
-    deliveryFee,
-    totalAmount,
+    deliveryRates,
+    deliveryRatesLoaded,
     pincode,
     deliveryCity,
     clearCart,
@@ -97,6 +98,8 @@ export default function CheckoutPage() {
 
   const [customerType, setCustomerType] = useState<CustomerType | null>(null);
   const [formData, setFormData] = useState<FormData>(EMPTY_FORM);
+  const deliveryFee = deliveryCharge(formData.pincode, deliveryRates);
+  const totalAmount = Math.max(0, subtotal - couponDiscount + deliveryFee);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -549,6 +552,7 @@ export default function CheckoutPage() {
   const handleCustomerTypeSelect = (type: CustomerType) => {
     setCustomerType(type);
     setErrorMsg("");
+
     setTouched({});
     setFieldErrors({});
     setBizVerification({ status: "idle", message: "" });
@@ -598,6 +602,11 @@ export default function CheckoutPage() {
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg("");
+
+    if (!deliveryRatesLoaded) {
+      setErrorMsg("Delivery rates are unavailable. Please refresh the page and try again.");
+      return;
+    }
 
     if (!customerType) {
       setErrorMsg("Please select whether you are a Salon Owner or Local Customer.");
@@ -1527,12 +1536,13 @@ export default function CheckoutPage() {
                 )}
 
                 <div className="flex justify-between">
-                  <span>Express Delivery</span>
+                  <span>Delivery</span>
                   <strong className={deliveryFee === 0 ? "text-emerald-600 font-bold" : "text-slate-900"}>
                     {deliveryFee === 0 ? "FREE" : `₹${deliveryFee}`}
                   </strong>
                 </div>
 
+                <p className="text-xs text-slate-500">Delivery charges may change according to the order. Pincode 412207: ₹{deliveryRates.wagholi}; Pune: ₹{deliveryRates.pune}; outside Pune: ₹{deliveryRates.outsidePune}.</p>
                 <div className="border-t border-slate-200 pt-3 flex justify-between text-base font-black">
                   <span className="text-slate-950">Total Payable</span>
                   <span className="text-[#795BCB] text-lg font-black">

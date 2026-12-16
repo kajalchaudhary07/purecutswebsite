@@ -67,6 +67,10 @@ export async function PATCH(request: NextRequest) {
     let targetUserId = data.userId ? String(data.userId) : "";
     const phone = normalizePhone(data.phone);
 
+    if (targetUserId && !(await db.collection("web_users").doc(targetUserId).get()).exists) {
+      targetUserId = "";
+    }
+
     if (!targetUserId && phone.length === 10) {
       const userSnap = await db
         .collection("web_users")
@@ -99,6 +103,8 @@ export async function PATCH(request: NextRequest) {
         .set(userPatch, { merge: true });
     }
 
+    await docRef.set({ accountMatched: Boolean(targetUserId) }, { merge: true });
+
     await recordWebTrackingEvent({
       eventType: "profile_updated",
       userId: targetUserId || null,
@@ -116,6 +122,7 @@ export async function PATCH(request: NextRequest) {
       verificationStatus: nextStatus,
       reviewedBy: admin.email || admin.name,
       reviewedAt: now,
+      accountMatched: Boolean(targetUserId),
     });
   } catch (error) {
     console.error("API /api/dashboard/verifications PATCH error:", error);

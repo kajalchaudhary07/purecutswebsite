@@ -31,7 +31,6 @@ export function CartDrawer() {
     removeCoupon,
     deliveryFee,
     totalAmount,
-    freeShippingThreshold,
   } = useStore();
 
   const [couponInput, setCouponInput] = useState("");
@@ -41,11 +40,6 @@ export function CartDrawer() {
 
   if (!isCartOpen) return null;
 
-  const freeShippingLeft = Math.max(0, freeShippingThreshold - subtotal);
-  const freeShippingPercent = Math.min(
-    100,
-    Math.round((subtotal / freeShippingThreshold) * 100),
-  );
 
   const handleApplyCoupon = async (codeToApply?: string) => {
     const code = codeToApply || couponInput;
@@ -93,30 +87,9 @@ export function CartDrawer() {
             </button>
           </div>
 
-          {/* Free shipping meter */}
+          {/* Delivery information */}
           <div className="bg-amber-50/80 px-4 py-3 border-b border-amber-100">
-            <div className="flex items-center justify-between text-xs font-medium text-amber-900 mb-1.5">
-              <span className="flex items-center gap-1.5">
-                <Truck className="w-3.5 h-3.5 text-[#795BCB]" />
-                {freeShippingLeft === 0 ? (
-                  <strong className="text-[#795BCB]">
-                    🎉 FREE Delivery unlocked!
-                  </strong>
-                ) : (
-                  <span>
-                    Add <strong>₹{freeShippingLeft}</strong> more for{" "}
-                    <strong>FREE Delivery</strong>
-                  </span>
-                )}
-              </span>
-              <span className="font-bold">{freeShippingPercent}%</span>
-            </div>
-            <div className="w-full h-1.5 bg-amber-200/60 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-amber-500 to-emerald-500 rounded-full transition-all duration-300"
-                style={{ width: `${freeShippingPercent}%` }}
-              />
-            </div>
+            <p className="text-xs font-medium text-amber-900">Delivery is calculated from your checkout pincode. Delivery charges may change according to the order.</p>
           </div>
 
           {/* Cart Items List */}

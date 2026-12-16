@@ -506,40 +506,6 @@ export function ProductDetailView({
               </div>
             )}
 
-            {/* Bulk Salon Volume Discount Table */}
-            <div className="bg-[#795BCB]-50/70 border border-[#795BCB] rounded-2xl p-3.5">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-[#795BCB]" /> Salon Bulk
-                  Volume Pricing
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                <div className="bg-white p-2 rounded-xl border border-[#795BCB]">
-                  <span className="text-[11px] text-slate-500 block">
-                    Buy 1-2 Units
-                  </span>
-                  <strong className="text-slate-900">₹{unitPrice} each</strong>
-                </div>
-                <div className="bg-white p-2 rounded-xl border border-[#795BCB]">
-                  <span className="text-[11px] text-amber-700 font-bold block">
-                    Buy 3+ Units
-                  </span>
-                  <strong className="text-amber-900 font-extrabold">
-                    ₹{Math.round(unitPrice * 0.95)} each (5% OFF)
-                  </strong>
-                </div>
-                <div className="bg-white p-2 rounded-xl border border-[#795BCB]">
-                  <span className="text-[11px] text-emerald-700 font-bold block">
-                    Buy 10+ Units
-                  </span>
-                  <strong className="text-emerald-900 font-extrabold">
-                    ₹{Math.round(unitPrice * 0.88)} each (12% OFF)
-                  </strong>
-                </div>
-              </div>
-            </div>
-
             {/* Short Highlights */}
             {product.highlights && product.highlights.length > 0 && (
               <div className="space-y-1.5">

@@ -19,6 +19,7 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   return {
     title: `${product.name} - PureCuts Salon Marketplace`,
     description: product.shortDescription || product.description.slice(0, 160),
+    alternates: { canonical: `/product/${encodeURIComponent(product.slug)}` },
   };
 }
 

@@ -32,7 +32,6 @@ export default function CartPage() {
     removeCoupon,
     deliveryFee,
     totalAmount,
-    freeShippingThreshold,
     pincode,
     deliveryCity,
   } = useStore();
@@ -41,8 +40,6 @@ export default function CartPage() {
   const [couponError, setCouponError] = useState("");
   const [isApplying, setIsApplying] = useState(false);
 
-  const freeShippingLeft = Math.max(0, freeShippingThreshold - subtotal);
-  const freeShippingPercent = Math.min(100, Math.round((subtotal / freeShippingThreshold) * 100));
 
   const handleApply = async (codeToApply?: string) => {
     const code = codeToApply || couponCode;
@@ -98,25 +95,11 @@ export default function CartPage() {
               <Truck className="w-5 h-5 text-amber-700" />
             </div>
             <div>
-              {freeShippingLeft === 0 ? (
-                <span className="text-xs font-bold text-emerald-800 block">
-                  🎉 FREE Express Delivery unlocked for your order!
-                </span>
-              ) : (
-                <span className="text-xs font-bold text-amber-900 block">
-                  Add ₹{freeShippingLeft} more to get <strong>FREE Express Delivery</strong> (Threshold: ₹499)
-                </span>
-              )}
+              <span className="text-xs font-bold text-amber-900 block">Delivery is calculated from your checkout pincode. Delivery charges may change according to the order.</span>
               <span className="text-[11px] text-slate-500">
                 Delivering to {pincode} ({deliveryCity.split(",")[0]})
               </span>
             </div>
-          </div>
-          <div className="w-full sm:w-48 h-2 bg-amber-200/80 rounded-full overflow-hidden shrink-0">
-            <div
-              className="h-full bg-gradient-to-r from-amber-500 to-emerald-500 rounded-full transition-all duration-300"
-              style={{ width: `${freeShippingPercent}%` }}
-            />
           </div>
         </div>
 
@@ -304,7 +287,7 @@ export default function CartPage() {
                   </div>
                 )}
                 <div className="flex justify-between">
-                  <span>Express Shipping</span>
+                  <span>Estimated delivery</span>
                   <span>
                     {deliveryFee === 0 ? (
                       <span className="text-emerald-600 font-bold">FREE</span>

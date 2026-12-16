@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
     const [productsSnap, couponsSnap, bannersSnap, reviewsSnap] =
       await Promise.all([
         db.collection("products").limit(300).get(),
-        db.collection("web_coupons").limit(100).get(),
+        db.collection("web_coupons").get(),
         db.collection("banners").limit(100).get(),
         db.collection("web_reviews").limit(200).get(),
       ]);
@@ -115,7 +115,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    const coupons = Array.from(savedCouponsMap.values()).map((c) => ({
+    const coupons = Array.from(savedCouponsMap.values()).filter((c) => c.deleted !== true).map((c) => ({
       code: String(c.code ?? ""),
       discountType: c.discountType === "flat" ? "flat" : "percentage",
       discountValue: Number(c.discountValue ?? 0),
@@ -205,6 +205,7 @@ export async function POST(request: NextRequest) {
         maxDiscount: Math.max(0, Number(body.maxDiscount ?? 0)),
         description: String(body.description ?? "").trim(),
         isActive: body.isActive !== false,
+        deleted: false,
         updatedAt: now,
         createdAt: now,
       };
@@ -301,11 +302,14 @@ export async function PATCH(request: NextRequest) {
     }
 
     if (resource === "coupon") {
+      const seed = COUPONS_DATA.find((coupon) => coupon.code.toUpperCase() === id.toUpperCase());
+      const existingCoupon = await db.collection("web_coupons").doc(id.toUpperCase()).get();
       await db
         .collection("web_coupons")
         .doc(id.toUpperCase())
         .set(
           {
+            ...(!existingCoupon.exists ? seed || {} : {}),
             code: id.toUpperCase(),
             isActive: Boolean(body.isActive),
             updatedAt: now,
@@ -367,7 +371,7 @@ export async function DELETE(request: NextRequest) {
 
     const db = getAdminDb();
     if (resource === "coupon") {
-      await db.collection("web_coupons").doc(id.toUpperCase()).delete();
+      await db.collection("web_coupons").doc(id.toUpperCase()).set({ code: id.toUpperCase(), deleted: true, isActive: false, updatedAt: new Date().toISOString() }, { merge: true });
       return NextResponse.json({ success: true });
     }
     if (resource === "banner") {

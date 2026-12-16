@@ -3,6 +3,8 @@ import "server-only";
 import { getAdminDb } from "./firebaseAdmin";
 import { validateGstinMath, validateUdyamRules } from "./businessVerification";
 import { normalizePhone, recordWebTrackingEvent } from "./webUsers";
+import { deliveryCharge } from "./delivery";
+import { getDeliveryRates } from "./deliverySettings";
 
 export type OrderCustomerType = "SALON_OWNER" | "LOCAL_CUSTOMER";
 export type PaymentMethod = "COD" | "UPI" | "CARD";
@@ -107,8 +109,6 @@ export class OrderValidationError extends Error {
 }
 
 const ORDERS_COLLECTION = "web_orders";
-const FREE_SHIPPING_THRESHOLD = 499;
-const STANDARD_DELIVERY_FEE = 49;
 
 function generateOrderNumber() {
   return `PCW-${Date.now().toString().slice(-6)}-${Math.floor(
@@ -233,10 +233,7 @@ export async function createOrder(
 
   const requestedDiscount = normalizeCurrency(input.discount);
   const discount = Math.max(0, Math.min(requestedDiscount, subtotal));
-  const deliveryFee =
-    subtotal === 0 || subtotal >= FREE_SHIPPING_THRESHOLD
-      ? 0
-      : STANDARD_DELIVERY_FEE;
+  const deliveryFee = deliveryCharge(String(input.pincode ?? ""), await getDeliveryRates());
   const totalAmount = Math.max(0, subtotal - discount + deliveryFee);
 
   if (

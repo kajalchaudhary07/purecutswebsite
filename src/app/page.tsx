@@ -19,6 +19,7 @@ import { WhyPureCuts } from "@/components/WhyPureCuts";
 import { BlogHighlights } from "@/components/BlogHighlights";
 
 export const dynamic = "force-dynamic";
+export const metadata = { alternates: { canonical: "/" } };
 
 export default async function HomePage() {
   const [deals, hairHeroes, skincareHeroes, machineries, blogPosts, brands] = await Promise.all([

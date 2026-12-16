@@ -9,6 +9,7 @@ import React, {
 
 import { Product, ProductVariant, CartItem, Coupon } from "@/lib/types";
 import pincodes from "@/data/pincodes.json";
+import { deliveryCharge, DEFAULT_DELIVERY_RATES, type DeliveryRates } from "@/lib/delivery";
 
 interface StoreContextType {
   // Cart
@@ -47,6 +48,8 @@ interface StoreContextType {
 
   // Delivery
   deliveryFee: number;
+  deliveryRates: DeliveryRates;
+  deliveryRatesLoaded: boolean;
   totalAmount: number;
   freeShippingThreshold: number;
 
@@ -120,6 +123,14 @@ export function StoreProvider({
   // --------------------------------------------------
 
   const [pincode, setPincodeState] = useState("");
+  const [deliveryRates, setDeliveryRates] = useState<DeliveryRates>(DEFAULT_DELIVERY_RATES);
+  const [deliveryRatesLoaded, setDeliveryRatesLoaded] = useState(false);
+  useEffect(() => {
+    fetch("/api/delivery", { cache: "no-store" })
+      .then(async (res) => { if (!res.ok) throw new Error("Delivery rates unavailable"); return res.json(); })
+      .then((data) => { if (data.success && data.rates) { setDeliveryRates(data.rates); setDeliveryRatesLoaded(true); } })
+      .catch(() => setDeliveryRatesLoaded(false));
+  }, []);
 
   const [deliveryCity, setDeliveryCity] = useState("");
 
@@ -506,12 +517,7 @@ export function StoreProvider({
     0
   );
 
-  const deliveryFee =
-    subtotal === 0 ||
-    subtotal >=
-      FREE_SHIPPING_THRESHOLD
-      ? 0
-      : 49;
+  const deliveryFee = subtotal === 0 ? 0 : deliveryCharge(pincode, deliveryRates);
 
   const totalAmount = Math.max(
     0,
@@ -632,6 +638,8 @@ export function StoreProvider({
         removeCoupon,
 
         deliveryFee,
+        deliveryRates,
+        deliveryRatesLoaded,
         totalAmount,
         freeShippingThreshold:
           FREE_SHIPPING_THRESHOLD,

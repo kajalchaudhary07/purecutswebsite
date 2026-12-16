@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
 
         if (snap.exists) {
           const c = snap.data() as Record<string, unknown>;
-          if (c.isActive === false) {
+          if (c.isActive === false || c.deleted === true) {
             return NextResponse.json({
               valid: false,
               discount: 0,
@@ -75,6 +75,7 @@ export async function POST(request: NextRequest) {
         }
       } catch (err) {
         console.warn("[coupons/validate] Firestore lookup failed:", err);
+        return NextResponse.json({ valid: false, message: "Coupon validation is temporarily unavailable. Please try again." }, { status: 503 });
       }
     }
 

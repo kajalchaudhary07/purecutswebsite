@@ -219,6 +219,7 @@ export async function GET(request: NextRequest) {
           udyamState: d.udyamState ? String(d.udyamState) : null,
           reviewedBy: d.reviewedBy ? String(d.reviewedBy) : null,
           reviewedAt: toIsoString(d.reviewedAt),
+          accountMatched: typeof d.accountMatched === "boolean" ? d.accountMatched : null,
           source: String(d.source ?? "checkout"),
           createdAt: toIsoString(d.createdAt),
           updatedAt: toIsoString(d.updatedAt),

@@ -1,5 +1,12 @@
 
 import Link from "next/link";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+    title: "About PureCuts | Salon and Beauty Supplies",
+    description: "Learn about PureCuts and our salon, beauty and personal care marketplace.",
+    alternates: { canonical: "/about-us" },
+};
 import {
     ArrowRight,
     BadgeCheck,

@@ -321,27 +321,36 @@ export function CouponsTabPanel({
   };
 
   const toggleCoupon = async (c: CatalogCoupon) => {
-    await fetch("/api/dashboard/catalog", {
+    try {
+    const res = await fetch("/api/dashboard/catalog", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
       body: JSON.stringify({
         resource: "coupon",
         id: c.code,
+        coupon: c,
         isActive: !c.isActive,
       }),
     });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) throw new Error(data.error || "Failed to update coupon.");
     notify(`Coupon ${c.code} ${!c.isActive ? "activated" : "paused"}.`);
     await onReload();
+    } catch (err) { notify(err instanceof Error ? err.message : "Failed to update coupon."); }
   };
 
   const deleteCoupon = async (c: CatalogCoupon) => {
-    await fetch(
+    try {
+    const res = await fetch(
       `/api/dashboard/catalog?resource=coupon&id=${encodeURIComponent(c.code)}`,
       { method: "DELETE", credentials: "include" },
     );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) throw new Error(data.error || "Failed to delete coupon.");
     notify(`Deleted coupon ${c.code}.`);
     await onReload();
+    } catch (err) { notify(err instanceof Error ? err.message : "Failed to delete coupon."); }
   };
 
   return (
@@ -471,7 +480,6 @@ export function CouponsTabPanel({
               >
                 {c.isActive ? "Pause" : "Activate"}
               </button>
-              {c.source === "firebase" && (
                 <button
                   type="button"
                   onClick={() => void deleteCoupon(c)}
@@ -480,7 +488,6 @@ export function CouponsTabPanel({
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
-              )}
             </div>
           </div>
         ))}

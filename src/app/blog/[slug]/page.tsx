@@ -3,11 +3,23 @@ import Link from "next/link";
 import { getBlogPostBySlug, getBlogPosts } from "@/lib/products";
 import { notFound } from "next/navigation";
 import { Clock, User, ArrowLeft, ArrowRight, Share2, Sparkles, BookOpen } from "lucide-react";
+import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
 
 interface BlogPostPageProps {
   params: Promise<{ slug: string }>;
+}
+
+export async function generateMetadata({ params }: BlogPostPageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const post = await getBlogPostBySlug(slug);
+  if (!post) return { title: "Article Not Found | PureCuts", robots: { index: false } };
+  return {
+    title: `${post.title} | PureCuts`,
+    description: post.excerpt,
+    alternates: { canonical: `/blog/${encodeURIComponent(post.slug)}` },
+  };
 }
 
 export default async function BlogPostPage({ params }: BlogPostPageProps) {

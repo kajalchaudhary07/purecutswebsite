@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import { auth, isFirebaseConfigured } from "@/lib/firebase";
+import DeliverySettings from "./DeliverySettings";
 import {
   Activity,
   AlertCircle,
@@ -170,6 +171,7 @@ type DashboardVerification = {
   udyamState: string | null;
   reviewedBy: string | null;
   reviewedAt: string;
+  accountMatched: boolean | null;
   source: string;
   createdAt: string;
   updatedAt: string;
@@ -194,6 +196,7 @@ type TabKey =
   | "coupons"
   | "banners"
   | "reviews"
+  | "delivery"
   | "activity";
 
 const FALLBACK_IMAGE =
@@ -614,13 +617,14 @@ export default function DashboardClient() {
                 verificationStatus: data.verificationStatus,
                 reviewedBy: data.reviewedBy,
                 reviewedAt: data.reviewedAt,
+                accountMatched: data.accountMatched,
               }
             : v,
         ),
       );
       notify(
         action === "approve"
-          ? `Approved ${docId} as Verified Salon!`
+          ? (data.accountMatched ? "Salon approved and customer account updated." : "Request approved, but no customer account was matched. Check the phone number.")
           : `Rejected ${docId}.`,
       );
       void loadDashboardData();
@@ -790,6 +794,7 @@ export default function DashboardClient() {
     badge?: number;
   }> = [
     { key: "overview", label: "Dashboard Home", icon: LayoutDashboard },
+    { key: "delivery", label: "Delivery charges", icon: Truck },
     { key: "orders", label: "Orders", icon: ShoppingBag, badge: orders.length },
     {
       key: "customers",
@@ -983,6 +988,7 @@ export default function DashboardClient() {
         )}
 
         {/* TAB 0: OVERVIEW */}
+        {activeTab === "delivery" && <DeliverySettings />}
         {activeTab === "overview" && stats && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -2287,9 +2293,7 @@ export default function DashboardClient() {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {filteredVerifications.map((item) => {
-                  const isApproved =
-                    item.verificationStatus === "admin_verified" ||
-                    item.verificationStatus === "firebase_verified";
+                  const isApproved = item.verificationStatus === "admin_verified";
                   const isRejected = item.verificationStatus === "rejected";
 
                   return (
@@ -2361,6 +2365,8 @@ export default function DashboardClient() {
                           Updated:{" "}
                           {formatIstDateTime(item.updatedAt || item.createdAt)}
                         </p>
+                        {item.reviewedBy && <p className="text-[11px] text-slate-600">Reviewed by {item.reviewedBy}{item.reviewedAt ? ` on ${formatIstDateTime(item.reviewedAt)}` : ""}</p>}
+                        {isApproved && item.accountMatched === false && <p className="text-xs font-bold text-amber-700">Approved request; no customer account matched. Check the phone number and try again.</p>}
                       </div>
 
                       <div className="flex items-center gap-2 pt-1">
@@ -2369,10 +2375,10 @@ export default function DashboardClient() {
                           onClick={() =>
                             void handleReviewVerification(item.id, "approve")
                           }
-                          disabled={reviewingDocId === item.id}
+                          disabled={reviewingDocId === item.id || (isApproved && item.accountMatched !== false)}
                           className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition disabled:opacity-50 cursor-pointer"
                         >
-                          Approve Salon
+                          {reviewingDocId === item.id ? "Saving..." : isApproved && item.accountMatched === false ? "Retry account update" : isApproved ? "Salon approved" : "Approve Salon"}
                         </button>
                         <button
                           type="button"

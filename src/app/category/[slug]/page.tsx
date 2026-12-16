@@ -1,6 +1,7 @@
 import React from "react";
 import { getProducts, getCategories } from "@/lib/products";
 import { CategoryCatalog } from "@/components/CategoryCatalog";
+import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,18 @@ interface CategoryPageProps {
     subcategory?: string;
     subsubcategory?: string;
   }>;
+}
+
+export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const category = (await getCategories()).find((item) => item.slug === slug);
+  const name = slug === "all" ? "Salon and Beauty Products" : category?.name;
+  if (!name) return { title: "Category Not Found | PureCuts", robots: { index: false } };
+  return {
+    title: `${name} | PureCuts`,
+    description: category?.description || `Shop ${name.toLowerCase()} and professional salon supplies at PureCuts.`,
+    alternates: { canonical: `/category/${encodeURIComponent(slug)}` },
+  };
 }
 
 export default async function CategoryPage({ params, searchParams }: CategoryPageProps) {
