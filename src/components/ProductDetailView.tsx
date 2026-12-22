@@ -6,6 +6,8 @@ import { useStore } from "@/context/StoreContext";
 import { useAuth } from "@/context/AuthContext";
 import { resolveProductPricing } from "@/lib/pricing";
 import { ProductCard } from "./ProductCard";
+import { isFurniture } from "@/lib/furniture";
+import { FurnitureCallButton } from "./FurnitureCallButton";
 import {
   Star,
   Heart,
@@ -46,6 +48,7 @@ export function ProductDetailView({
   initialReviews,
 }: ProductDetailViewProps) {
   const router = useRouter();
+  const furniture = isFurniture(product);
   const {
     addToCart,
     toggleWishlist,
@@ -272,7 +275,7 @@ export function ProductDetailView({
           {/* Gallery Area (5 cols on lg) */}
           <div className="lg:col-span-5 space-y-4">
             <div className="relative bg-slate-50 rounded-2xl p-6 aspect-square flex items-center justify-center border border-slate-100 overflow-hidden">
-              {product.discountPercent && product.discountPercent > 0 && (
+              {!furniture && product.discountPercent && product.discountPercent > 0 && (
                 <span className="absolute top-4 left-4 z-10 bg-rose-600 text-white text-xs font-black px-2.5 py-1 rounded-lg shadow-xs uppercase">
                   SALE -{product.discountPercent}%
                 </span>
@@ -388,7 +391,7 @@ export function ProductDetailView({
             </div>*/}
 
             {/* Price Block */}
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
+            {!furniture && <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
               <div className="flex flex-wrap items-baseline gap-2">
                 <span className="text-3xl sm:text-4xl font-black text-slate-950">
                   ₹{totalPrice.toLocaleString("en-IN")}
@@ -421,7 +424,7 @@ export function ProductDetailView({
                 Inclusive of all taxes. 100% genuine product. GST input credit
                 invoice available.
               </p>
-            </div>
+            </div>}
 
             {/* Product Variants Selector */}
             {product.variants && product.variants.length > 0 && (
@@ -486,13 +489,13 @@ export function ProductDetailView({
 
                         <span className="font-bold">{v.name}</span>
 
-                        <span
+                        {!furniture && <span
                           className={`text-[11px] font-extrabold ${
                             isSelected ? "text-[#795BCB]" : "text-slate-500"
                           }`}
                         >
                           ₹{vPricing.price}
-                        </span>
+                        </span>}
 
                         {v.stock === 0 && (
                           <span className="text-[9px] font-bold text-rose-500 uppercase ml-1">
@@ -525,7 +528,7 @@ export function ProductDetailView({
 
             {/* Quantity Selector & Action Buttons */}
             <div className="space-y-3 pt-2">
-              <div className="flex items-center gap-4 max-sm:flex-wrap max-sm:gap-2.5">
+              {!furniture && <div className="flex items-center gap-4 max-sm:flex-wrap max-sm:gap-2.5">
                 <span className="text-xs font-bold text-slate-700 max-sm:w-full">
                   Quantity:
                 </span>
@@ -559,16 +562,16 @@ export function ProductDetailView({
                     Net Size: {product.volumeSize}
                   </span>
                 )}
-              </div>
+              </div>}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                <button
+                {furniture ? <FurnitureCallButton className="py-3.5 px-6 bg-[#795BCB] text-white font-black text-sm rounded-xl w-full" /> : <button
                   type="button"
                   onClick={handleAddToCart}
                   className="py-3.5 px-6 bg-[#795BCB] hover:bg-[#795BCB] text-white font-black text-sm rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
                 >
                   <ShoppingBag className="w-4 h-4" /> Add to Cart
-                </button>
+                </button>}
                 {/*<button
                   type="button"
                   onClick={handleBuyNow}

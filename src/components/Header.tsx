@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import { useStore } from "@/context/StoreContext";
 import { useAuth } from "@/context/AuthContext";
+import { isFurniture } from "@/lib/furniture";
 import {
   Search,
   ShoppingBag,
@@ -157,7 +158,7 @@ function ProductSuggestions({
                   </div>
                 </div>
 
-                <div className="shrink-0 text-right pl-2">
+                {!isFurniture(product) && <div className="shrink-0 text-right pl-2">
                   <span className="block text-sm font-extrabold text-[#795BCB]">
                     ₹{product.price.toLocaleString("en-IN")}
                   </span>
@@ -167,7 +168,7 @@ function ProductSuggestions({
                         ₹{product.originalPrice.toLocaleString("en-IN")}
                       </span>
                     )}
-                </div>
+                </div>}
               </Link>
             );
           })}

@@ -1,6 +1,8 @@
 "use client";
 import { getProductPrice, resolveProductPricing } from "@/lib/pricing";
 import React from "react";
+import { isFurniture } from "@/lib/furniture";
+import { FurnitureCallButton } from "./FurnitureCallButton";
 import { Product } from "@/lib/types";
 import { useStore } from "@/context/StoreContext";
 import { useAuth } from "@/context/AuthContext";
@@ -36,6 +38,7 @@ export function ProductCard({ product, compact = false }: ProductCardProps) {
 
   const pricing = resolveProductPricing(product, profile, customerRegion);
   const displayPrice = pricing.price;
+  const furniture = isFurniture(product);
 
   const hasVariants = Boolean(product.variants && product.variants.length > 1);
 
@@ -52,7 +55,7 @@ export function ProductCard({ product, compact = false }: ProductCardProps) {
       {/* Top Image Container */}
       <div className="relative bg-slate-50/70 p-2.5 sm:p-4 flex items-center justify-center aspect-square overflow-hidden border-b border-slate-100">
         {/* Sale / Discount Badge */}
-        {product.discountPercent && product.discountPercent > 0 ? (
+        {!furniture && product.discountPercent && product.discountPercent > 0 ? (
           <span className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 z-10 bg-rose-600 text-white text-[10px] sm:text-[11px] font-extrabold px-1.5 sm:px-2 py-0.5 rounded shadow-xs uppercase tracking-wide">
             SALE -{product.discountPercent}%
           </span>
@@ -140,7 +143,7 @@ export function ProductCard({ product, compact = false }: ProductCardProps) {
 
         {/* Price & Action Row */}
         <div className="mt-auto pt-2 border-t border-slate-100 flex items-end justify-between gap-1.5 sm:gap-2 min-w-0">
-          <div className="min-w-0">
+          {!furniture && <div className="min-w-0">
             <div className="flex items-baseline gap-1 sm:gap-1.5 flex-wrap">
               <span className="text-[13px] sm:text-lg lg:text-xl font-extrabold text-slate-950">
                 ₹{displayPrice.toLocaleString("en-IN")}
@@ -157,10 +160,12 @@ export function ProductCard({ product, compact = false }: ProductCardProps) {
                 {pricing.badge}
               </span>
             )}
-          </div>
+          </div>}
 
           {/* Cart Stepper, Select Options, or Add Button */}
-          {hasVariants ? (
+          {furniture ? (
+            <FurnitureCallButton className="px-3 py-1.5 bg-slate-900 hover:bg-[#795BCB] text-white text-xs font-bold rounded-xl" />
+          ) : hasVariants ? (
             <Link
               href={`/product/${product.slug}`}
               className="px-2.5 sm:px-3 py-1.5 bg-[#795BCB] hover:bg-[#6847b8] text-white text-[11px] sm:text-xs font-bold rounded-xl transition duration-200 flex items-center gap-1 sm:gap-1.5 shadow-xs shrink-0"

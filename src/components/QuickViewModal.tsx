@@ -18,6 +18,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getProductPrice } from "@/lib/pricing";
 import { ProductVariant } from "@/lib/types";
+import { isFurniture } from "@/lib/furniture";
+import { FurnitureCallButton } from "./FurnitureCallButton";
 
 export function QuickViewModal() {
   const {
@@ -45,6 +47,7 @@ export function QuickViewModal() {
   }, [quickViewProduct]);
 
   if (!quickViewProduct) return null;
+  const furniture = isFurniture(quickViewProduct);
 
   const currentPrice = selectedVariant?.price ?? quickViewProduct.price;
   const currentOriginalPrice =
@@ -86,7 +89,7 @@ export function QuickViewModal() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
           {/* Image Container */}
           <div className="relative bg-slate-50 rounded-2xl p-6 flex items-center justify-center border border-slate-100 overflow-hidden aspect-square">
-            {quickViewProduct.discountPercent &&
+            {!furniture && quickViewProduct.discountPercent &&
               quickViewProduct.discountPercent > 0 && (
                 <span className="absolute top-3 left-3 bg-rose-600 text-white text-xs font-bold px-2.5 py-1 rounded-lg shadow-xs">
                   SALE -{quickViewProduct.discountPercent}%
@@ -122,7 +125,7 @@ export function QuickViewModal() {
             </h3>
 
             {/* Pricing */}
-            <div className="flex items-baseline gap-3 mb-3">
+            {!furniture && <div className="flex items-baseline gap-3 mb-3">
               <span className="text-2xl font-extrabold text-slate-900">
                 ₹{displayPrice.toLocaleString("en-IN")}
               </span>
@@ -141,7 +144,7 @@ export function QuickViewModal() {
                   )}
                 </span>
               )}
-            </div>
+            </div>}
 
             {/* Highlights */}
             {quickViewProduct.highlights &&
@@ -186,7 +189,7 @@ export function QuickViewModal() {
                             style={{ backgroundColor: v.colorCode }}
                           />
                         )}
-                        {v.name} - ₹{v.price}
+                        {v.name}{!furniture && ` - ₹${v.price}`}
                       </button>
                     ))}
                   </div>
@@ -195,7 +198,7 @@ export function QuickViewModal() {
 
             {/* Quantity Selector & Actions */}
             <div className="space-y-3 pt-2 border-t border-slate-100">
-              <div className="flex items-center gap-3">
+              {!furniture && <div className="flex items-center gap-3">
                 <span className="text-xs font-semibold text-slate-600">
                   Quantity:
                 </span>
@@ -223,16 +226,16 @@ export function QuickViewModal() {
                     Pack: {quickViewProduct.volumeSize}
                   </span>
                 )}
-              </div>
+              </div>}
 
               <div className="grid grid-cols-2 gap-2.5">
-                <button
+                {furniture ? <FurnitureCallButton className="w-full py-2.5 px-6 bg-[#7950F2] text-white font-bold rounded-xl text-sm" /> : <button
                   type="button"
                   onClick={handleAddToCart}
                   className="w-full py-2.5 bg-[#7950F2] hover:bg-[#7950F2] text-white font-bold rounded-xl transition text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-xs"
                 >
                   <ShoppingBag className="w-4 h-4 text-white" /> Add to Cart
-                </button>
+                </button>}
                 {/*<button
                   type="button"
                   onClick={handleBuyNow}
