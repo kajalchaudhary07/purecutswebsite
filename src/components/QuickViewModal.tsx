@@ -40,7 +40,7 @@ export function QuickViewModal() {
   // Sync selected variant when quickViewProduct changes
   React.useEffect(() => {
     if (quickViewProduct?.variants && quickViewProduct.variants.length > 0) {
-      setSelectedVariant(quickViewProduct.variants[0]);
+      setSelectedVariant(quickViewProduct.variants.find((variant) => variant.inStock !== false) || quickViewProduct.variants[0]);
     } else {
       setSelectedVariant(null);
     }
@@ -48,6 +48,7 @@ export function QuickViewModal() {
 
   if (!quickViewProduct) return null;
   const furniture = isFurniture(quickViewProduct);
+  const outOfStock = quickViewProduct.inStock === false || selectedVariant?.inStock === false;
 
   const currentPrice = selectedVariant?.price ?? quickViewProduct.price;
   const currentOriginalPrice =
@@ -189,7 +190,7 @@ export function QuickViewModal() {
                             style={{ backgroundColor: v.colorCode }}
                           />
                         )}
-                        {v.name}{!furniture && ` - ₹${v.price}`}
+                        {v.name}{!furniture && ` - ₹${v.price}`}{v.inStock === false && " (Out of stock)"}
                       </button>
                     ))}
                   </div>
@@ -198,6 +199,7 @@ export function QuickViewModal() {
 
             {/* Quantity Selector & Actions */}
             <div className="space-y-3 pt-2 border-t border-slate-100">
+              {outOfStock && <p role="status" className="text-xs font-bold text-rose-700">Out of stock</p>}
               {!furniture && <div className="flex items-center gap-3">
                 <span className="text-xs font-semibold text-slate-600">
                   Quantity:
@@ -232,9 +234,10 @@ export function QuickViewModal() {
                 {furniture ? <FurnitureCallButton className="w-full py-2.5 px-6 bg-[#7950F2] text-white font-bold rounded-xl text-sm" /> : <button
                   type="button"
                   onClick={handleAddToCart}
-                  className="w-full py-2.5 bg-[#7950F2] hover:bg-[#7950F2] text-white font-bold rounded-xl transition text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-xs"
+                  disabled={outOfStock}
+                  className="w-full py-2.5 bg-[#7950F2] hover:bg-[#7950F2] text-white font-bold rounded-xl transition text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <ShoppingBag className="w-4 h-4 text-white" /> Add to Cart
+                  <ShoppingBag className="w-4 h-4 text-white" /> {outOfStock ? "Out of stock" : "Add to Cart"}
                 </button>}
                 {/*<button
                   type="button"

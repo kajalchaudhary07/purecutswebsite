@@ -39,6 +39,7 @@ export function ProductCard({ product, compact = false }: ProductCardProps) {
   const pricing = resolveProductPricing(product, profile, customerRegion);
   const displayPrice = pricing.price;
   const furniture = isFurniture(product);
+  const outOfStock = product.inStock === false;
 
   const hasVariants = Boolean(product.variants && product.variants.length > 1);
 
@@ -54,12 +55,13 @@ export function ProductCard({ product, compact = false }: ProductCardProps) {
     >
       {/* Top Image Container */}
       <div className="relative bg-slate-50/70 p-2.5 sm:p-4 flex items-center justify-center aspect-square overflow-hidden border-b border-slate-100">
+        {outOfStock && <span className="absolute top-2 left-2 z-20 bg-slate-800 text-white text-[10px] sm:text-xs font-bold px-2 py-1 rounded">Out of stock</span>}
         {/* Sale / Discount Badge */}
-        {!furniture && product.discountPercent && product.discountPercent > 0 ? (
+        {!outOfStock && !furniture && product.discountPercent && product.discountPercent > 0 ? (
           <span className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 z-10 bg-rose-600 text-white text-[10px] sm:text-[11px] font-extrabold px-1.5 sm:px-2 py-0.5 rounded shadow-xs uppercase tracking-wide">
             SALE -{product.discountPercent}%
           </span>
-        ) : product.isBestseller ? (
+        ) : !outOfStock && product.isBestseller ? (
           <span className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 z-10 bg-amber-500 text-slate-950 text-[9px] sm:text-[10px] font-extrabold px-1.5 sm:px-2 py-0.5 rounded shadow-xs uppercase tracking-wide">
             Bestseller
           </span>
@@ -165,6 +167,8 @@ export function ProductCard({ product, compact = false }: ProductCardProps) {
           {/* Cart Stepper, Select Options, or Add Button */}
           {furniture ? (
             <FurnitureCallButton className="px-3 py-1.5 bg-slate-900 hover:bg-[#795BCB] text-white text-xs font-bold rounded-xl" />
+          ) : outOfStock ? (
+            <span className="text-xs font-bold text-rose-700">Out of stock</span>
           ) : hasVariants ? (
             <Link
               href={`/product/${product.slug}`}

@@ -66,7 +66,7 @@ export function ProductDetailView({
   // Active Variant State
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(
     product.variants && product.variants.length > 0
-      ? product.variants[0]
+      ? product.variants.find((variant) => variant.inStock !== false) || product.variants[0]
       : null,
   );
 
@@ -99,6 +99,7 @@ export function ProductDetailView({
     customerRegion,
   );
   const unitPrice = pricing.price;
+  const outOfStock = product.inStock === false || (selectedVariant?.inStock === false);
 
   const initialImg =
     selectedVariant?.image ||
@@ -497,7 +498,7 @@ export function ProductDetailView({
                           ₹{vPricing.price}
                         </span>}
 
-                        {v.stock === 0 && (
+                        {v.inStock === false && (
                           <span className="text-[9px] font-bold text-rose-500 uppercase ml-1">
                             (Out of stock)
                           </span>
@@ -528,6 +529,7 @@ export function ProductDetailView({
 
             {/* Quantity Selector & Action Buttons */}
             <div className="space-y-3 pt-2">
+              {outOfStock && <p role="status" className="text-sm font-bold text-rose-700">{selectedVariant && product.inStock !== false ? "This option is out of stock" : "Out of stock"}</p>}
               {!furniture && <div className="flex items-center gap-4 max-sm:flex-wrap max-sm:gap-2.5">
                 <span className="text-xs font-bold text-slate-700 max-sm:w-full">
                   Quantity:
@@ -568,9 +570,10 @@ export function ProductDetailView({
                 {furniture ? <FurnitureCallButton className="py-3.5 px-6 bg-[#795BCB] text-white font-black text-sm rounded-xl w-full" /> : <button
                   type="button"
                   onClick={handleAddToCart}
-                  className="py-3.5 px-6 bg-[#795BCB] hover:bg-[#795BCB] text-white font-black text-sm rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
+                  disabled={outOfStock}
+                  className="py-3.5 px-6 bg-[#795BCB] hover:bg-[#795BCB] text-white font-black text-sm rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  <ShoppingBag className="w-4 h-4" /> Add to Cart
+                  <ShoppingBag className="w-4 h-4" /> {outOfStock ? "Out of stock" : "Add to Cart"}
                 </button>}
                 {/*<button
                   type="button"

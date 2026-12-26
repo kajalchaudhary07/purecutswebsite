@@ -349,6 +349,10 @@ export function StoreProvider({
     volumeSize?: string,
     selectedVariant?: ProductVariant | null
   ) => {
+    if (product.inStock === false || selectedVariant?.inStock === false) {
+      showToast(`"${product.name}" is out of stock`);
+      return;
+    }
     setCart((prev) => {
       const existingIndex = prev.findIndex((item) => {
         const sameProduct = String(item.productId) === String(product.id);

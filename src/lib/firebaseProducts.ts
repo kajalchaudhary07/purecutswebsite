@@ -3,6 +3,7 @@ import { collection, getDocs, doc, setDoc, query, where, getDoc } from "firebase
 import { db, isFirebaseConfigured } from "./firebase";
 import { Product, ProductVariant, Category, FilterOptions, Brand } from "./types";
 import { PRODUCTS_DATA, CATEGORIES_DATA } from "@/db/seed-data";
+import { explicitlyUnavailable, stockAvailable, stockCount } from "./stock";
 
 const PRODUCTS_COLLECTION = "products";
 const CATEGORIES_COLLECTION = "categories";
@@ -103,8 +104,8 @@ export function parseFirestoreProduct(data: any, docId: string, index: number): 
 
   const usage = data.howToUse || data.how_to_use || data.usage || null;
   const rating = data.rating && Number(data.rating) > 0 ? String(data.rating) : "4.8";
-  const stock = typeof data.stock === "number" ? data.stock : 50;
-  const inStock = data.manageStock ? (stock > 0) : (data.status !== "inactive" && data.visibility !== "draft");
+  const stock = stockCount(data);
+  let inStock = stockAvailable(data, data.status !== "inactive" && data.visibility !== "draft");
 
   // Parse product variants if available
   let variants: ProductVariant[] | null = null;
@@ -136,10 +137,8 @@ export function parseFirestoreProduct(data: any, docId: string, index: number): 
         ? v.salonOutsidePunePrice
         : Math.round(vPrice * 0.82);
 
-      const vStock = typeof v.stock === "number" ? v.stock : stock;
-      const vInStock = typeof v.inStock === "boolean"
-        ? v.inStock
-        : (data.manageStock ? vStock > 0 : true);
+      const vStock = stockCount(v);
+      const vInStock = stockAvailable(v, inStock);
 
       const vName = String(v.name || v.shadeName || v.value || `Option ${vIdx + 1}`).trim();
       const vId = String(v.id || `${slugify(vName)}-${vIdx}`);
@@ -156,13 +155,17 @@ export function parseFirestoreProduct(data: any, docId: string, index: number): 
         costPrice: vCostPrice,
         salonPunePrice: vSalonPunePrice,
         salonOutsidePunePrice: vSalonOutsidePunePrice,
-        stock: vStock,
+        stock: vStock ?? undefined,
         inStock: vInStock,
         image: v.image && typeof v.image === "string" && v.image.trim().length > 0 ? v.image.trim() : undefined,
         colorCode: v.colorCode && typeof v.colorCode === "string" ? v.colorCode.trim() : undefined,
         shadeName: v.shadeName ? String(v.shadeName) : undefined,
       };
     });
+  }
+
+  if (variants?.length && !explicitlyUnavailable(data)) {
+    inStock = variants.some((variant) => variant.inStock !== false);
   }
 
   // Stable slug without non-alphanumeric chars
@@ -236,7 +239,7 @@ export function formatProductForFirestore(seed: any, index: number): Product {
     discountPercent: seed.discountPercent || null,
     rating: seed.rating || "4.8",
     reviewCount: seed.reviewCount || 24,
-    stock: seed.stock || 50,
+    stock: seed.stock ?? 50,
     inStock: seed.inStock ?? true,
     image: seed.image,
     galleryImages: seed.galleryImages || [],

@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  ...(process.env.CODEX_NEXT_DIST_DIR ? { distDir: process.env.CODEX_NEXT_DIST_DIR } : {}),
   serverExternalPackages: ["firebase-admin"],
   images: {
     remotePatterns: [
