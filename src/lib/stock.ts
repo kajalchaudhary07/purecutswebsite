@@ -16,16 +16,30 @@ export function stockCount(data: StockData): number | null {
   return Number.isFinite(value) ? Math.max(0, value) : null;
 }
 
-export function explicitlyUnavailable(data: StockData): boolean {
+function explicitAvailability(data: StockData): boolean | null {
   const status = String(data.stockStatus ?? data.stock_status ?? data.status ?? "").toLowerCase().replace(/[\s_-]+/g, "");
-  return data.inStock === false || ["outofstock", "soldout"].includes(status);
+  // The inventory admin's selected status is authoritative. Imported quantities
+  // may be negative even while the admin explicitly offers the item for sale.
+  if (["outofstock", "soldout"].includes(status)) return false;
+  if (status === "instock") return true;
+  if (typeof data.inStock === "boolean") return data.inStock;
+  return null;
+}
+
+export function explicitlyUnavailable(data: StockData): boolean {
+  return explicitAvailability(data) === false;
 }
 
 export function stockAvailable(data: StockData, fallback = true): boolean {
-  const status = String(data.stockStatus ?? data.stock_status ?? data.status ?? "").toLowerCase().replace(/[\s_-]+/g, "");
-  if (explicitlyUnavailable(data)) return false;
+  const explicit = explicitAvailability(data);
+  if (explicit !== null) return explicit;
   const count = stockCount(data);
   if (count !== null) return count > 0;
-  if (data.inStock === true || status === "instock") return true;
   return fallback;
+}
+
+export function productStockAvailable(data: StockData, variants?: StockData[] | null, fallback = true): boolean {
+  const available = stockAvailable(data, fallback);
+  if (explicitlyUnavailable(data)) return false;
+  return variants?.length ? variants.some(variant => stockAvailable(variant, available)) : available;
 }

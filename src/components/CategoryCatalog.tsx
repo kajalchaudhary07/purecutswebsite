@@ -30,6 +30,9 @@ type SubcategoryItem = {
   slug: string;
 };
 
+// The slider's upper end means no price restriction.
+const UNLIMITED_PRICE = 20000;
+
 /* =========================================================
    SUBCATEGORY DATA
 ========================================================= */
@@ -509,7 +512,7 @@ export function CategoryCatalog({
 
   const [salonProOnly, setSalonProOnly] = useState<boolean>(false);
 
-  const [priceRange, setPriceRange] = useState<number>(15000);
+  const [priceRange, setPriceRange] = useState<number>(UNLIMITED_PRICE);
 
   const [searchQuery, setSearchQuery] = useState<string>(initialSearch);
 
@@ -520,7 +523,6 @@ export function CategoryCatalog({
   ======================================================= */
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [isFetchingBackend, setIsFetchingBackend] = useState<boolean>(false);
-  const hasMountedRef = useRef<boolean>(false);
 
   useEffect(() => {
     setProducts(initialProducts);
@@ -537,15 +539,8 @@ export function CategoryCatalog({
   }, [urlSearch, initialSearch]);
 
   useEffect(() => {
-    // If SSR already provided initialProducts on first mount, do not wipe them out!
-    if (!hasMountedRef.current) {
-      hasMountedRef.current = true;
-      if (initialProducts && initialProducts.length > 0) {
-        return;
-      }
-    }
-
     let isCancelled = false;
+    const controller = new AbortController();
     const fetchCategoryProducts = async () => {
       setIsFetchingBackend(true);
       try {
@@ -558,18 +553,23 @@ export function CategoryCatalog({
             ? `subcategory=${encodeURIComponent(selectedSubcategory)}`
             : "";
         const queryStr = [catParam, subParam].filter(Boolean).join("&");
-        // Load all catalog products (limit=1000) so client search & filtering has access to the full inventory
-        const url = `/api/products${queryStr ? `?${queryStr}&limit=1000` : "?limit=1000"}`;
-
-        const res = await fetch(url);
-        if (res.ok) {
+        // SSR may contain only the previous query's matches. Load every page
+        // so changing or clearing the search can reach the entire catalog.
+        const loaded: Product[] = [];
+        let page = 1;
+        while (!isCancelled) {
+          const url = `/api/products?${queryStr ? `${queryStr}&` : ""}limit=500&page=${page}`;
+          const res = await fetch(url, { signal: controller.signal });
+          if (!res.ok) throw new Error("Failed to load catalog");
           const data = await res.json();
-          if (!isCancelled && Array.isArray(data.products)) {
-            setProducts(data.products);
-          }
+          if (!Array.isArray(data.products)) throw new Error("Invalid catalog response");
+          loaded.push(...data.products);
+          if (!data.products.length || loaded.length >= data.total) break;
+          page++;
         }
+        if (!isCancelled) setProducts(loaded);
       } catch (err) {
-        console.warn("Backend fetch failed, retaining active products:", err);
+        if (!isCancelled) console.warn("Backend fetch failed, retaining active products:", err);
       } finally {
         if (!isCancelled) setIsFetchingBackend(false);
       }
@@ -578,8 +578,9 @@ export function CategoryCatalog({
     fetchCategoryProducts();
     return () => {
       isCancelled = true;
+      controller.abort();
     };
-  }, [currentCategorySlug, selectedSubcategory]);
+  }, [currentCategorySlug, selectedSubcategory, initialProducts]);
 
   /* =======================================================
      POPUP
@@ -888,7 +889,7 @@ export function CategoryCatalog({
 
         /* Price */
 
-        if (product.price > priceRange) {
+        if (priceRange < UNLIMITED_PRICE && product.price > priceRange) {
           return false;
         }
 
@@ -987,7 +988,7 @@ export function CategoryCatalog({
     setSearchQuery("");
     setInStockOnly(false);
     setSalonProOnly(false);
-    setPriceRange(15000);
+    setPriceRange(UNLIMITED_PRICE);
     setSelectedSort("all");
 
     const params = new URLSearchParams(searchParams.toString());
@@ -1020,7 +1021,7 @@ export function CategoryCatalog({
     Boolean(searchQuery) ||
     inStockOnly ||
     salonProOnly ||
-    priceRange < 15000 ||
+    priceRange < UNLIMITED_PRICE ||
     selectedSort !== "all";
 
   /* =======================================================
@@ -1510,14 +1511,14 @@ export function CategoryCatalog({
                     <span>Max Price</span>
 
                     <span className="text-[#795BCB]">
-                      ₹{priceRange.toLocaleString("en-IN")}
+                      {priceRange === UNLIMITED_PRICE ? "Any price" : `₹${priceRange.toLocaleString("en-IN")}`}
                     </span>
                   </div>
 
                   <input
                     type="range"
                     min="100"
-                    max="20000"
+                    max={UNLIMITED_PRICE}
                     step="100"
                     value={priceRange}
                     onChange={(e) => setPriceRange(Number(e.target.value))}
@@ -1592,7 +1593,7 @@ export function CategoryCatalog({
                   onChange={(e) => setSelectedSort(e.target.value)}
                   className="box-border w-full min-w-0 max-w-full sm:w-auto sm:min-w-[145px] bg-white border border-slate-300 rounded-xl px-2 sm:px-3 py-2 text-[11px] sm:text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#795BCB] focus:border-[#795BCB] cursor-pointer"
                 >
-                  <option value="featured">All</option>
+                  <option value="featured">{searchQuery.trim() ? "Best match" : "All"}</option>
 
                   <option value="price-asc">Price: Low to High</option>
 
@@ -2058,14 +2059,14 @@ export function CategoryCatalog({
                     Maximum Price
                   </h3>
                   <span className="text-sm font-bold text-[#795BCB]">
-                    ₹{priceRange.toLocaleString("en-IN")}
+                    {priceRange === UNLIMITED_PRICE ? "Any price" : `₹${priceRange.toLocaleString("en-IN")}`}
                   </span>
                 </div>
 
                 <input
                   type="range"
                   min="100"
-                  max="20000"
+                  max={UNLIMITED_PRICE}
                   step="100"
                   value={priceRange}
                   onChange={(e) => setPriceRange(Number(e.target.value))}
@@ -2075,7 +2076,7 @@ export function CategoryCatalog({
 
                 <div className="mt-1 flex justify-between text-xs text-slate-400">
                   <span>₹100</span>
-                  <span>₹20,000</span>
+                  <span>₹20,000+</span>
                 </div>
               </div>
 

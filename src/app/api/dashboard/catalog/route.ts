@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminFromRequest } from "@/lib/adminSession";
 import { getAdminDb, isFirebaseAdminConfigured } from "@/lib/firebaseAdmin";
 import { COUPONS_DATA } from "@/db/seed-data";
+import { productStockAvailable, stockCount } from "@/lib/stock";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -90,8 +91,8 @@ export async function GET(request: NextRequest) {
         customerPrice,
         salonPunePrice,
         salonOutsidePunePrice,
-        stock: Number(d.stock ?? d.quantity ?? 0),
-        inStock: d.inStock !== false,
+        stock: stockCount(d) ?? 0,
+        inStock: productStockAvailable(d, Array.isArray(d.variants) ? d.variants : null),
       };
     });
 
@@ -293,6 +294,8 @@ export async function PATCH(request: NextRequest) {
             salonOutsidePunePrice,
             stock,
             inStock: stock > 0,
+            stockStatus: stock > 0 ? "in_stock" : "out_of_stock",
+            stock_status: stock > 0 ? "in_stock" : "out_of_stock",
             updatedAt: now,
           },
           { merge: true },

@@ -3,7 +3,7 @@ import { collection, getDocs, doc, setDoc, query, where, getDoc } from "firebase
 import { db, isFirebaseConfigured } from "./firebase";
 import { Product, ProductVariant, Category, FilterOptions, Brand } from "./types";
 import { PRODUCTS_DATA, CATEGORIES_DATA } from "@/db/seed-data";
-import { explicitlyUnavailable, stockAvailable, stockCount } from "./stock";
+import { productStockAvailable, stockAvailable, stockCount } from "./stock";
 
 const PRODUCTS_COLLECTION = "products";
 const CATEGORIES_COLLECTION = "categories";
@@ -164,9 +164,7 @@ export function parseFirestoreProduct(data: any, docId: string, index: number): 
     });
   }
 
-  if (variants?.length && !explicitlyUnavailable(data)) {
-    inStock = variants.some((variant) => variant.inStock !== false);
-  }
+  inStock = productStockAvailable(data, variants, inStock);
 
   // Stable slug without non-alphanumeric chars
   const baseSlug = slugify(name);
@@ -174,6 +172,7 @@ export function parseFirestoreProduct(data: any, docId: string, index: number): 
 
   return {
     id: docId,
+    sku: data.sku ? String(data.sku) : undefined,
     slug,
     name,
     brand: String(data.brand || "PureCuts"),
