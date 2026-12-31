@@ -33,8 +33,9 @@ export function explicitlyUnavailable(data: StockData): boolean {
 export function stockAvailable(data: StockData, fallback = true): boolean {
   const explicit = explicitAvailability(data);
   if (explicit !== null) return explicit;
-  const count = stockCount(data);
-  if (count !== null) return count > 0;
+  // Match the inventory dashboard: missing stockStatus means available.
+  // Quantity is bookkeeping, not a sale-status switch (legacy imports can
+  // have zero/negative quantities). Keep stockCount for displaying counts only.
   return fallback;
 }
 

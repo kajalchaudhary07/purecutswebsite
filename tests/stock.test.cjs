@@ -25,18 +25,22 @@ test('without explicit status, boolean availability is respected', () => {
   assert.equal(stockAvailable({ stock: 0, inStock: true }), true);
   assert.equal(stockAvailable({ stock: 12, inStock: false }), false);
 });
-test('without status or boolean, numeric inventory determines availability', () => {
-  for (const stock of [0, -1, '0']) assert.equal(stockAvailable({ stock }), false);
-  for (const stock of [1, '12']) assert.equal(stockAvailable({ stock }), true);
+test('legacy products without status remain available like the inventory dashboard', () => {
+  for (const stock of [0, -1, '0', 1, '12']) assert.equal(stockAvailable({ stock }), true);
+});
+test('My Care shampoo 5ltr: active legacy product with -4 quantity stays available', () => {
+  assert.equal(productStockAvailable({ stock: -4, status: 'active' }, []), true);
+  assert.equal(productStockAvailable({ stock: -4, status: 'active', stockStatus: 'out_of_stock' }, []), false);
 });
 test('legacy status and quantity fields work', () => {
   assert.equal(stockAvailable({ stock_status: 'In Stock', quantity: 0 }), true);
   assert.equal(stockAvailable({ stockQuantity: '5' }), true);
-  assert.equal(stockAvailable({ stock_quantity: '0' }), false);
+  assert.equal(stockAvailable({ stock_quantity: '0' }), true);
 });
 test('variant availability controls the parent unless explicitly unavailable', () => {
   assert.equal(productStockAvailable({ stock: 0 }, [{ stock: 4 }]), true);
-  assert.equal(productStockAvailable({ stockStatus: 'in_stock' }, [{ stock: 0 }]), false);
+  assert.equal(productStockAvailable({ stockStatus: 'in_stock' }, [{ stock: 0 }]), true);
+  assert.equal(productStockAvailable({ stockStatus: 'in_stock' }, [{ stock: 10, stockStatus: 'out_of_stock' }]), false);
   assert.equal(productStockAvailable({ stockStatus: 'out_of_stock' }, [{ stock: 4 }]), false);
   assert.equal(productStockAvailable({ stock: -56, stockStatus: 'in_stock' }, []), true);
 });
